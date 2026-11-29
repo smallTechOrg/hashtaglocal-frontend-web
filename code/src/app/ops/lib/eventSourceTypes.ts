@@ -7,7 +7,8 @@ export type EventSourceRunStatus = "ok" | "partial" | "error";
 
 /** Body of POST /admin/event-sources and PUT /admin/event-sources/{id}. */
 export interface EventSourceInput {
-  name: string;
+  /** Optional: the site identifies the source, and the backend uses the site id when omitted. */
+  name?: string | null;
   site_id: string;
   /** scraper0 read action; "fetch_events" unless the site names it differently. */
   action: string;

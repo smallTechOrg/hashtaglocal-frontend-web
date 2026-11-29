@@ -140,7 +140,6 @@ const STATUS_STYLES: Record<EventSourceRunStatus, string> = {
 
 function toInput(s: EventSource): EventSourceInput {
   return {
-    name: s.name,
     site_id: s.site_id,
     action: s.action,
     event_filter: s.event_filter,
@@ -261,7 +260,7 @@ export default function EventSourcesPage() {
       setSources((prev) =>
         prev.map((s) => (s.id === source.id ? (updated ?? { ...s, enabled }) : s)),
       );
-      toast.success(`${source.name} ${enabled ? "enabled" : "disabled"}`);
+      toast.success(`${source.site_id} ${enabled ? "enabled" : "disabled"}`);
     } catch (err) {
       toast.error(errorText(err, "Could not update the source"));
     } finally {
@@ -276,7 +275,7 @@ export default function EventSourcesPage() {
       const res = await adminFetch(ADMIN_API.eventSource(deleting.id), { method: "DELETE" });
       await readJson<unknown>(res);
       setSources((prev) => prev.filter((s) => s.id !== deleting.id));
-      toast.success(`Deleted ${deleting.name}`);
+      toast.success(`Deleted ${deleting.site_id}`);
       setDeleting(null);
     } catch (err) {
       toast.error(errorText(err, "Could not delete the source"));
@@ -307,7 +306,7 @@ export default function EventSourcesPage() {
       created ? [...prev, saved] : prev.map((s) => (s.id === saved.id ? saved : s)),
     );
     setEditing(null);
-    toast.success(created ? `Added ${saved.name}` : `Saved ${saved.name}`);
+    toast.success(created ? `Added ${saved.site_id}` : `Saved ${saved.site_id}`);
   }
 
   return (
@@ -374,7 +373,6 @@ export default function EventSourcesPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-zinc-900 text-zinc-400 text-xs uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Site</th>
                 <th className="px-4 py-3">Enabled</th>
                 <th className="px-4 py-3">Last run</th>
@@ -388,24 +386,20 @@ export default function EventSourcesPage() {
                 return (
                   <tr key={source.id} className="bg-zinc-950 hover:bg-zinc-900/60 transition align-top">
                     <td className="px-4 py-3 max-w-xs">
-                      <span className="text-zinc-200 font-medium block truncate" title={source.name}>
-                        {source.name}
+                      <span className="text-zinc-200 font-medium font-mono text-sm block truncate" title={source.site_id}>
+                        {source.site_id}
                       </span>
                       <span className="text-xs text-zinc-500">
-                        fresh within {source.freshness_hours} h
+                        <span className="font-mono">{source.action}</span> · fresh within {source.freshness_hours} h
                         {source.include_online ? " · includes online" : ""}
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-zinc-300 font-mono text-xs block">{source.site_id}</span>
-                      <span className="text-xs text-zinc-500 font-mono">{source.action}</span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <Toggle
                           checked={source.enabled}
                           disabled={busy}
-                          label={source.enabled ? `Disable ${source.name}` : `Enable ${source.name}`}
+                          label={source.enabled ? `Disable ${source.site_id}` : `Enable ${source.site_id}`}
                           onChange={(next) => handleToggleEnabled(source, next)}
                         />
                         {busy && <Loader2 className="w-3 h-3 animate-spin text-zinc-500" />}
@@ -502,7 +496,7 @@ export default function EventSourcesPage() {
       {deleting && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" className="bg-zinc-900 border border-zinc-800 rounded-xl w-full max-w-md p-5 grid gap-3.5">
-            <h2 className="text-lg font-semibold text-zinc-100">Delete {deleting.name}?</h2>
+            <h2 className="text-lg font-semibold text-zinc-100">Delete {deleting.site_id}?</h2>
             <p className="text-sm text-zinc-400">
               Ingestion stops reading <span className="font-mono">{deleting.site_id}</span>. Events
               already imported stay. To pause it instead, turn it off with the Enabled switch.
@@ -566,7 +560,6 @@ function SourceFormDialog({
   onClose: () => void;
   onSaved: (saved: EventSource, created: boolean) => void;
 }) {
-  const [name, setName] = useState(source?.name ?? "");
   const [siteId, setSiteId] = useState(source?.site_id ?? "");
   const [action, setAction] = useState(source?.action ?? DEFAULT_ACTION);
   const [eventFilter, setEventFilter] = useState(source?.event_filter ?? "");
@@ -633,7 +626,6 @@ function SourceFormDialog({
     if (!actions.includes(action)) {
       setAction(actions.includes(DEFAULT_ACTION) ? DEFAULT_ACTION : (actions[0] ?? DEFAULT_ACTION));
     }
-    if (!name.trim()) setName(site.name || site.site_id);
     setPickerOpen(false);
     setFormError(null);
   }
@@ -643,13 +635,11 @@ function SourceFormDialog({
     setFormError(null);
     const hours = Number(freshness);
     if (!siteId) return setFormError("Pick a scraper0 site.");
-    if (!name.trim()) return setFormError("Enter a name.");
     if (!action.trim()) return setFormError("Enter the read action.");
     if (!Number.isInteger(hours) || hours < 1) {
       return setFormError("Freshness must be a whole number of hours (1 or more).");
     }
     const body: EventSourceInput = {
-      name: name.trim(),
       site_id: siteId,
       action: action.trim(),
       event_filter: eventFilter.trim() || null,
@@ -688,7 +678,7 @@ function SourceFormDialog({
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-zinc-100">
-            {source ? `Edit ${source.name}` : "Add event source"}
+            {source ? `Edit ${source.site_id}` : "Add event source"}
           </h2>
           <button onClick={onClose} aria-label="Close" className="text-zinc-500 hover:text-zinc-300">
             <X className="w-4 h-4" />
@@ -823,21 +813,6 @@ function SourceFormDialog({
             <p className="text-xs text-zinc-500 mt-1">
               The scraper0 read action to call. Usually {DEFAULT_ACTION}.
             </p>
-          </div>
-
-          {/* Name */}
-          <div>
-            <label htmlFor="es-name" className="text-xs text-zinc-400 mb-1 block">
-              Name *
-            </label>
-            <Input
-              id="es-name"
-              value={name}
-              maxLength={200}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. iVolunteer"
-              className={fieldClass}
-            />
           </div>
 
           {/* Event filter */}
@@ -982,7 +957,7 @@ function TestDialog({ source, onClose }: { source: EventSource; onClose: () => v
       >
         <div className="flex items-center justify-between gap-3 p-5 pb-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-zinc-100 truncate">Test {source.name}</h2>
+            <h2 className="text-lg font-semibold text-zinc-100 truncate">Test {source.site_id}</h2>
             <p className="text-xs text-zinc-500 font-mono">
               {source.site_id} / {source.action} · reads now, imports nothing
             </p>
