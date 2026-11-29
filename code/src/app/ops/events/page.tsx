@@ -683,16 +683,8 @@ export default function EventsPage() {
                     </td>
 
                     {/* Location */}
-                    <td className="px-4 py-3 max-w-[180px]">
-                      <span className="text-xs text-zinc-500 truncate block">
-                        {event.location?.name ?? event.address ?? "—"}
-                      </span>
-                      {event.location?.locality?.hashtags?.[0] && (
-                        <span className="text-xs text-zinc-600">#{event.location.locality.hashtags[0]}</span>
-                      )}
-                      {!event.location && (
-                        <span className="text-xs text-amber-500/80 mt-0.5 block">geocoding pending</span>
-                      )}
+                    <td className="px-4 py-3 max-w-[200px]">
+                      <EventLocationCell event={event} />
                     </td>
 
                     {/* Created at */}
@@ -762,6 +754,75 @@ export default function EventsPage() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Location cell ──────────────────────────────────────────────────────────────
+
+/**
+ * Addresses that name no place (mirrors the backend's EventAddresses): online events and the
+ * placeholders sites print until a venue is known. Nothing to geocode, so not "pending".
+ */
+const PLACEHOLDER_ADDRESS =
+  /^(address|venue|location|online|virtual|tbd|tba|tbc|n\/?a|none|nil|null|[-–—.?]+|address not given|(to be|will be|would be) (conveyed|shared|announced|confirmed|decided|updated|informed|notified|sent|provided)\b.*|(venue|location|address) (tbd|tba|tbc|to be\b.*|will be\b.*)|details? (to follow|tba|tbd).*)$/i;
+
+function isPlaceholderAddress(address: string | null | undefined): boolean {
+  const a = (address ?? "").trim();
+  return a === "" || PLACEHOLDER_ADDRESS.test(a);
+}
+
+/** Google Maps for the geocoded point, or a search for the address while it has none. */
+function mapsUrl(event: AdminEvent): string | null {
+  if (event.location) {
+    return `https://www.google.com/maps/search/?api=1&query=${event.location.lat},${event.location.lng}`;
+  }
+  if (!isPlaceholderAddress(event.address)) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.address)}`;
+  }
+  return null;
+}
+
+/**
+ * The address as the site gave it (what the event is at), the geocoded place under it when that
+ * differs, and a link to the map. "geocoding pending" only when there is an address to geocode.
+ */
+function EventLocationCell({ event }: { event: AdminEvent }) {
+  const placeholder = isPlaceholderAddress(event.address);
+  const online = /^(online|virtual)$/i.test((event.address ?? "").trim());
+  const primary = placeholder ? event.location?.name ?? null : event.address;
+  const secondary =
+    event.location?.name && event.location.name !== primary ? event.location.name : null;
+  const url = mapsUrl(event);
+  const hashtag = event.location?.locality?.hashtags?.[0];
+
+  return (
+    <div className="text-xs">
+      {primary ? (
+        url ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={event.location ? "Open the geocoded point in Google Maps" : "Search this address in Google Maps"}
+            className="text-sky-400 hover:text-sky-300 hover:underline break-words"
+          >
+            📍 {primary}
+          </a>
+        ) : (
+          <span className="text-zinc-500 break-words">{primary}</span>
+        )
+      ) : (
+        <span className="text-zinc-500">{online ? "Online" : "—"}</span>
+      )}
+      {secondary && <span className="block text-zinc-600 truncate">{secondary}</span>}
+      {hashtag && <span className="block text-zinc-600">#{hashtag}</span>}
+      {!event.location &&
+        (placeholder ? (
+          !online && <span className="block text-zinc-500 mt-0.5">no address</span>
+        ) : (
+          <span className="block text-amber-500/80 mt-0.5">geocoding pending</span>
+        ))}
     </div>
   );
 }
