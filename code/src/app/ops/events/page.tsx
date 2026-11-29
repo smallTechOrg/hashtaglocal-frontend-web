@@ -19,6 +19,7 @@ import {
   Plus,
   Pencil,
   MapPin,
+  ImageOff,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -47,6 +48,7 @@ type BulkKind = "approve" | "reject";
 const EVENT_TYPES = [
   "OTHER","CLEANLINESS_DRIVE","BEACH_CLEANUP","ROAD_CLEANUP","FOREST_CLEANUP",
   "TREEPLANTATION","TREKANDPLOG","VOLUNTEERING","WORKSHOP",
+  "OPEN_MIC","MEETUP","CULTURAL","TALK","HERITAGE_WALK","RUN_CLUB",
 ];
 
 export default function EventsPage() {
@@ -181,7 +183,11 @@ export default function EventsPage() {
     try {
       const res = await adminFetch(ADMIN_API.approveEvent(event.id), { method: "PUT" });
       if (!res.ok) throw new Error(`${res.status}`);
-      toast.success(`Approved: ${event.display_name ?? event.name}`);
+      toast.success(
+        event.image_url
+          ? `Approved: ${event.display_name ?? event.name}`
+          : `Approved: ${event.display_name ?? event.name} — not shown on the site until it has an image`,
+      );
       setEvents((prev) => prev.filter((e) => e.id !== event.id));
     } catch (err) {
       toast.error(`Failed to approve: ${err}`);
@@ -647,6 +653,15 @@ export default function EventsPage() {
                       </a>
                       {event.display_name && event.display_name !== event.name && (
                         <p className="text-xs text-zinc-600 mt-0.5 truncate">({event.name})</p>
+                      )}
+                      {!event.image_url && (
+                        <span
+                          title="This event has no image, so it is not shown on the site even if approved."
+                          className="mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/15 text-amber-400"
+                        >
+                          <ImageOff className="w-3 h-3" />
+                          No image · hidden on site
+                        </span>
                       )}
                     </td>
 

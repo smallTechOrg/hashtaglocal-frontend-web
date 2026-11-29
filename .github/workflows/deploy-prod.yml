@@ -24,6 +24,8 @@ jobs:
     env:
       NEXT_PUBLIC_BASE_URL: ${{ vars.NEXT_PUBLIC_BASE_URL }}
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+      # Ops → Events → Sources links here for onboarding sites (a repo variable overrides the default).
+      NEXT_PUBLIC_SCRAPER0_DASHBOARD_URL: ${{ vars.NEXT_PUBLIC_SCRAPER0_DASHBOARD_URL || 'https://scraper0-production-web-a23rjysfbq-uc.a.run.app' }}
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@v4
@@ -35,6 +37,7 @@ jobs:
         run: |
           echo "NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL}" > .env.production
           echo "NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID}" >> .env.production
+          echo "NEXT_PUBLIC_SCRAPER0_DASHBOARD_URL=${NEXT_PUBLIC_SCRAPER0_DASHBOARD_URL}" >> .env.production
         working-directory: ./code
 
       - name: Setup Pages ⚙️
