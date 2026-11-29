@@ -69,7 +69,7 @@ function serverMessage(body: unknown): string | null {
 
 /**
  * Reads a JSON response (with or without the backend's { data } envelope), or throws an ApiError
- * whose message is ready to show: 409 is a duplicate site + action, and the scraper0 codes
+ * whose message is ready to show: a 409 carries the server's reason, and the scraper0 codes
  * site_not_onboarded / action_not_available become "Onboard this site in scraper0 first".
  */
 async function readJson<T>(res: Response): Promise<T> {
@@ -84,8 +84,10 @@ async function readJson<T>(res: Response): Promise<T> {
     const msg = serverMessage(body);
     if (res.status === 403) throw new ApiError("Only administrators can manage event sources.", 403);
     if (res.status === 409) {
+      // Two different conflicts: a duplicate site + action, or a run already in progress. The
+      // backend says which, so show its message and keep the old text only as a fallback.
       throw new ApiError(
-        "An event source for this site and action already exists. Edit that one instead.",
+        msg ?? "An event source for this site and action already exists. Edit that one instead.",
         409,
       );
     }
