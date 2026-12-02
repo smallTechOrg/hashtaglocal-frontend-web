@@ -95,3 +95,33 @@ export function buildGoogleAuthUrl(clientId: string, redirectUri: string): strin
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
+
+/** Result of exchanging a Google authorization code with the backend. */
+export interface CodeExchangeResult {
+  ok: boolean;
+  status: number;
+  /** Parsed JSON body when ok, otherwise null. */
+  json: { data?: { access_token: { value: string; expiry: number }; refresh_token: { value: string; expiry: number } } } | null;
+  /** Response text when not ok. */
+  text: string;
+}
+
+// A Google authorization code can be exchanged only once; a second exchange fails with
+// invalid_grant. Every caller on this page that asks for the same code shares one request, even if
+// the callback component mounts more than once.
+const codeExchanges = new Map<string, Promise<CodeExchangeResult>>();
+
+export function exchangeCodeOnce(code: string, url: string): Promise<CodeExchangeResult> {
+  let exchange = codeExchanges.get(code);
+  if (!exchange) {
+    exchange = (async () => {
+      const res = await fetch(url);
+      if (!res.ok) return { ok: false, status: res.status, json: null, text: await res.text() };
+      return { ok: true, status: res.status, json: await res.json(), text: "" };
+    })();
+    // A network failure may be retried; a response (success or error) is final for this code.
+    exchange.catch(() => codeExchanges.delete(code));
+    codeExchanges.set(code, exchange);
+  }
+  return exchange;
+}

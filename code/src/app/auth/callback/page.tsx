@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Link from "next/link";
 import { BASE_URL } from "../../constants/api";
-import { saveTokens, getOrCreateDeviceId } from "../../ops/lib/auth";
+import { saveTokens, getOrCreateDeviceId, exchangeCodeOnce } from "../../ops/lib/auth";
 import { Loader2, AlertCircle } from "lucide-react";
 
 const REDIRECT_URI =
@@ -31,15 +31,13 @@ function CallbackHandler() {
     async function exchangeCode(authCode: string) {
       try {
         const callbackUrl = `${BASE_URL}/auth/google/callback?code=${encodeURIComponent(authCode)}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&platform=WEB&device_id=${encodeURIComponent(getOrCreateDeviceId())}`;
-        const res = await fetch(callbackUrl);
-        if (!res.ok) {
-          const text = await res.text();
-          setError(`Sign-in failed (${res.status}): ${text}`);
+        const res = await exchangeCodeOnce(authCode, callbackUrl);
+        if (!res.ok || !res.json?.data) {
+          setError(`Sign-in failed (${res.status}): ${res.text}`);
           return;
         }
 
-        const json = await res.json();
-        const data = json.data;
+        const data = res.json.data;
 
         saveTokens({
           accessToken: { value: data.access_token.value, expiry: data.access_token.expiry },
