@@ -162,12 +162,12 @@ export const ADMIN_API = {
   /** Read the AI prompt templates currently in use */
   aiPrompts: `${BASE_URL}/admin/ai-prompts`,
 
-  // ---- AI provider for every AI feature (admin only; the key is never returned) ----
+  // ---- AI connection for every AI feature: router0, read-only (admin only; no key is returned) ----
 
-  /** GET current config, PUT to save (blank api_key keeps the saved key), DELETE to reset to the deprecated .env chain */
+  /** GET the router0 endpoint, model and whether a key is configured */
   aiProvider: `${BASE_URL}/admin/ai-provider`,
 
-  /** One minimal call with the submitted values; blank fields use the saved config */
+  /** POST: one minimal call to router0 */
   aiProviderTest: `${BASE_URL}/admin/ai-provider/test`,
 
   // ---- Metrics dashboard ----
