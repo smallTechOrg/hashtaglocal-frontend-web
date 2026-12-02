@@ -25,7 +25,7 @@ Optional variables:
 
 For CI/CD, set the same variable names in GitHub Environments:
 
-- `staging` environment variables for `staging` branch deploys
+- `staging` environment variables for staging deploys (run `deploy-staging` by hand from any branch; `main` by default)
 - `production` environment variables for `main` branch builds
 
 ## Project Structure Breakdown
