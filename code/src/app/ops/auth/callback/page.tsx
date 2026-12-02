@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ADMIN_API } from "../../lib/constants";
-import { saveTokens } from "../../lib/auth";
+import { saveTokens, exchangeCodeOnce } from "../../lib/auth";
 import { Loader2, AlertCircle } from "lucide-react";
 import { Suspense } from "react";
 
@@ -26,15 +26,13 @@ function CallbackHandler() {
     async function exchangeCode(authCode: string) {
       try {
         // Step 1: Exchange auth code for tokens
-        const res = await fetch(ADMIN_API.googleCallback(authCode));
-        if (!res.ok) {
-          const text = await res.text();
-          setError(`Token exchange failed (${res.status}): ${text}`);
+        const res = await exchangeCodeOnce(authCode, ADMIN_API.googleCallback(authCode));
+        if (!res.ok || !res.json?.data) {
+          setError(`Token exchange failed (${res.status}): ${res.text}`);
           return;
         }
 
-        const json = await res.json();
-        const data = json.data;
+        const data = res.json.data;
 
         saveTokens({
           accessToken: {
