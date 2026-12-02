@@ -1,10 +1,8 @@
-# Staging: Vercel (the STAGING_DOMAIN alias). Runs on every push to staging, and can be run by hand
-# from ANY branch to put that branch on staging (Actions -> deploy-staging -> Run workflow -> pick
-# the branch). The branch must contain this file. Settings come from the GitHub Environment "staging".
+# Staging: Vercel (the STAGING_DOMAIN alias). Runs by hand only, from ANY branch (main by default),
+# to put that branch on staging (Actions -> deploy-staging -> Run workflow -> pick the branch).
+# There is no staging branch any more. The branch must contain this file. Settings come from the GitHub Environment "staging".
 name: deploy-staging
 on:
-  push:
-    branches: [staging]
   workflow_dispatch:
 
 permissions:
