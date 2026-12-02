@@ -68,7 +68,8 @@ export default function AiProviderPage() {
     }
     // Suggestions only; the page works without them.
     try {
-      setSuggestions(await readData<string[]>(await adminFetch(ADMIN_API.aiProviderModels)));
+      const models = await readData<string[]>(await adminFetch(ADMIN_API.aiProviderModels));
+      setSuggestions(Array.isArray(models) ? models : []);
     } catch {
       setSuggestions([]);
     }
@@ -293,11 +294,11 @@ export default function AiProviderPage() {
             )}
           </div>
 
-          {status.history.length > 0 && (
+          {(status.history ?? []).length > 0 && (
             <div className="space-y-2 pt-2">
               <h2 className="text-sm font-medium text-zinc-300">Recent changes</h2>
               <ul className="text-xs text-zinc-400 space-y-1">
-                {status.history.map((c, i) => (
+                {(status.history ?? []).map((c, i) => (
                   <li key={i} className="break-words">
                     {formatWhen(c.changed_at)}:{" "}
                     <span className="font-mono">{c.previous_model ?? "?"}</span> →{" "}
