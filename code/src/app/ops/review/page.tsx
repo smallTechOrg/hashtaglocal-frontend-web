@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import {
@@ -11,6 +11,8 @@ import {
   GovPortalDecision,
   ReportComplaintPayload,
   ReportComplaintResponse,
+  BbmpDraftState,
+  BbmpReportDraft,
 } from "../lib/types";
 import ReviewCard from "../components/ReviewCard";
 import { Loader2, PartyPopper, RefreshCw } from "lucide-react";
@@ -41,6 +43,10 @@ export default function ReviewPage() {
   const [userSummaryCache, setUserSummaryCache] = useState<
     Record<number, UserSummary>
   >({});
+
+  // AI drafts of the BBMP complaint keyed by issueId, and the issues already asked for
+  const [draftCache, setDraftCache] = useState<Record<number, BbmpDraftState>>({});
+  const draftsRequested = useRef<Set<number>>(new Set());
 
   const currentAction = actions[currentIndex] ?? null;
 
@@ -156,6 +162,45 @@ export default function ReviewPage() {
     }
   }, [currentIndex, actions, issueCache, userSummaryCache]);
 
+  // Ask the backend (AI) to draft the BBMP complaint for an issue, once per issue
+  const loadDraft = useCallback(async (issueId: number) => {
+    if (draftsRequested.current.has(issueId)) return;
+    draftsRequested.current.add(issueId);
+    setDraftCache((prev) => ({ ...prev, [issueId]: { status: "loading" } }));
+    try {
+      const res = await adminFetch(ADMIN_API.reportDraft(issueId));
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || String(res.status));
+      }
+      const json = await res.json();
+      const draft = json.data as BbmpReportDraft;
+      setDraftCache((prev) => ({ ...prev, [issueId]: { status: "ready", draft } }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setDraftCache((prev) => ({ ...prev, [issueId]: { status: "failed", message } }));
+    }
+  }, []);
+
+  const retryDraft = useCallback(
+    (issueId: number) => {
+      draftsRequested.current.delete(issueId);
+      loadDraft(issueId);
+    },
+    [loadDraft],
+  );
+
+  // Draft the complaint for the current issue, and for the next one ahead of time, when they are
+  // in a locality with a gov portal (Bengaluru)
+  useEffect(() => {
+    for (const action of [actions[currentIndex], actions[currentIndex + 1]]) {
+      const issue = action ? issueCache[action.issue_id] : undefined;
+      if (issue && getGovPortalMetadataForHashtags(issue.location?.locality?.hashtags).metadata) {
+        loadDraft(issue.id);
+      }
+    }
+  }, [actions, currentIndex, issueCache, loadDraft]);
+
   // Navigate without acting
   const handlePrev = useCallback(() => {
     setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -189,12 +234,14 @@ export default function ReviewPage() {
         return;
       }
 
+      // No login typed: the backend uses the BBMP login stored on the server
+      const username = values.username.trim();
       const payload: ReportComplaintPayload = {
-        source: values.source,
+        source: "GOV_ISSUE_PORTAL",
         context: {
           portal: values.portal,
           action: {
-            type: values.type,
+            type: "REPORT_ISSUE",
             data: {
               category: values.category,
               sub_category: values.subCategory,
@@ -204,10 +251,9 @@ export default function ReviewPage() {
               longitude: values.longitude,
             },
           },
-          auth: {
-            username: values.username,
-            password: values.password,
-          },
+          ...(username || values.password
+            ? { auth: { username, password: values.password } }
+            : {}),
         },
       };
 
@@ -264,8 +310,8 @@ export default function ReviewPage() {
       if (!canModerateCurrentAction) {
         toast.error(
           requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Submit the gov portal report and wait for a tracking ID before approving."
-            : "Choose Yes or No for gov portal reporting before approving.",
+            ? "Wait for the gov portal tracking ID, or choose Don't report, before approving."
+            : "Report to the gov portal or choose Don't report before approving.",
         );
         return;
       }
@@ -305,8 +351,8 @@ export default function ReviewPage() {
       if (!canModerateCurrentAction) {
         toast.error(
           requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Submit the gov portal report and wait for a tracking ID before rejecting."
-            : "Choose Yes or No for gov portal reporting before rejecting.",
+            ? "Wait for the gov portal tracking ID, or choose Don't report, before rejecting."
+            : "Report to the gov portal or choose Don't report before rejecting.",
         );
         return;
       }
@@ -422,6 +468,8 @@ export default function ReviewPage() {
         govPortalMetadata={govPortalMetadata}
         govPortalDecision={govPortalDecision}
         govPortalTrackingId={govPortalTrackingId}
+        govPortalDraft={currentIssue ? draftCache[currentIssue.id] : undefined}
+        onRetryGovPortalDraft={retryDraft}
         onGovPortalDecisionChange={setGovPortalDecision}
         canModerateAction={canModerateCurrentAction}
         processing={processing}

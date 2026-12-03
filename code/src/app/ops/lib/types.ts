@@ -99,8 +99,6 @@ export interface UserSummary {
 }
 
 export interface GovPortalReportFormValues {
-  source: "GOV_ISSUE_PORTAL";
-  type: "REPORT_ISSUE";
   portal: string;
   category: string;
   subCategory: string;
@@ -108,6 +106,7 @@ export interface GovPortalReportFormValues {
   mediaUrl: string;
   latitude: string;
   longitude: string;
+  /** Blank (with password) to use the BBMP login stored on the server. */
   username: string;
   password: string;
 }
@@ -115,7 +114,7 @@ export interface GovPortalReportFormValues {
 export type GovPortalDecision = "YES" | "NO";
 
 export interface ReportComplaintPayload {
-  source: "GOV_ISSUE_PORTAL" | "GOV_ISSUE_PORTAL";
+  source: "GOV_ISSUE_PORTAL";
   context: {
     portal: string;
     action: {
@@ -129,12 +128,33 @@ export interface ReportComplaintPayload {
         longitude: string;
       };
     };
-    auth: {
+    /** Omitted to use the BBMP login stored on the server. */
+    auth?: {
       username: string;
       password: string;
     };
   };
 }
+
+/** GET /admin/portal/report_issue/draft: the AI's draft of a BBMP complaint for one issue. */
+export interface BbmpReportDraft {
+  /** null when the AI could not pick one (see ai_error) */
+  category: string | null;
+  sub_category: string | null;
+  /** Letters and spaces only, as the portal accepts it; null when there is none. */
+  description: string | null;
+  description_source: "ISSUE" | "AI" | null;
+  generated_by: string | null;
+  ai_error: string | null;
+  /** True when a BBMP login is stored on the server, so the reviewer needs none. */
+  login_configured: boolean;
+}
+
+/** The draft for one issue on the Review page, while it loads and after. */
+export type BbmpDraftState =
+  | { status: "loading" }
+  | { status: "ready"; draft: BbmpReportDraft }
+  | { status: "failed"; message: string };
 
 export interface ReportComplaintResponse {
   data?: {
