@@ -9,11 +9,9 @@ import {
   UserSummary,
   GovPortalReportFormValues,
   GovPortalDecision,
-  ReportComplaintPayload,
-  ReportComplaintResponse,
   BbmpDraftState,
-  BbmpReportDraft,
 } from "../lib/types";
+import { fetchReportDraft, reportComplaint } from "../lib/govPortalReport";
 import ReviewCard from "../components/ReviewCard";
 import { Loader2, PartyPopper, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +29,8 @@ export default function ReviewPage() {
   const [govPortalTrackingId, setGovPortalTrackingId] = useState<number | null>(
     null,
   );
+  // The backend's message when the last report may have filed (409 OUTCOME_UNKNOWN)
+  const [govPortalOutcomeUnknown, setGovPortalOutcomeUnknown] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   // Cache of fetched issue details keyed by issueId
@@ -168,13 +168,7 @@ export default function ReviewPage() {
     draftsRequested.current.add(issueId);
     setDraftCache((prev) => ({ ...prev, [issueId]: { status: "loading" } }));
     try {
-      const res = await adminFetch(ADMIN_API.reportDraft(issueId));
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || String(res.status));
-      }
-      const json = await res.json();
-      const draft = json.data as BbmpReportDraft;
+      const draft = await fetchReportDraft(issueId);
       setDraftCache((prev) => ({ ...prev, [issueId]: { status: "ready", draft } }));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -195,7 +189,12 @@ export default function ReviewPage() {
   useEffect(() => {
     for (const action of [actions[currentIndex], actions[currentIndex + 1]]) {
       const issue = action ? issueCache[action.issue_id] : undefined;
-      if (issue && getGovPortalMetadataForHashtags(issue.location?.locality?.hashtags).metadata) {
+      // An issue already reported needs no draft: it is reported again from History, not here
+      if (
+        issue &&
+        !issue.gov_portal_data?.length &&
+        getGovPortalMetadataForHashtags(issue.location?.locality?.hashtags).metadata
+      ) {
         loadDraft(issue.id);
       }
     }
@@ -216,7 +215,9 @@ export default function ReviewPage() {
     : null;
   const { localityKey: govPortalLocalityKey, metadata: govPortalMetadata } =
     getGovPortalMetadataForHashtags(currentIssue?.location?.locality?.hashtags);
-  const requiresGovPortalDecision = Boolean(govPortalMetadata);
+  // An issue that already has complaints needs no decision: reporting it again is done from History
+  const requiresGovPortalDecision =
+    Boolean(govPortalMetadata) && !currentIssue?.gov_portal_data?.length;
   const canModerateCurrentAction =
     !requiresGovPortalDecision ||
     govPortalDecision === "NO" ||
@@ -225,80 +226,37 @@ export default function ReviewPage() {
   useEffect(() => {
     setGovPortalDecision(null);
     setGovPortalTrackingId(null);
+    setGovPortalOutcomeUnknown(null);
   }, [currentAction?.action_id]);
 
   const handleReportGovPortal = useCallback(
-    async (values: GovPortalReportFormValues) => {
+    async (values: GovPortalReportFormValues, force: boolean) => {
       if (!currentIssue) {
         toast.error("Issue details are not loaded yet");
         return;
       }
 
-      // No login typed: the backend uses the BBMP login stored on the server
-      const username = values.username.trim();
-      const payload: ReportComplaintPayload = {
-        source: "GOV_ISSUE_PORTAL",
-        context: {
-          portal: values.portal,
-          action: {
-            type: "REPORT_ISSUE",
-            data: {
-              category: values.category,
-              sub_category: values.subCategory,
-              description: values.description,
-              media_url: values.mediaUrl,
-              latitude: values.latitude,
-              longitude: values.longitude,
-            },
-          },
-          ...(username || values.password
-            ? { auth: { username, password: values.password } }
-            : {}),
-        },
-      };
-
       setReportingGovPortal(true);
       setGovPortalTrackingId(null);
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 300000);
       try {
-        const res = await adminFetch(ADMIN_API.reportComplaint(currentIssue.id), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          signal: controller.signal,
-          body: JSON.stringify(payload),
+        const outcome = await reportComplaint(currentIssue.id, values, { force });
+        if (outcome.ok) {
+          setGovPortalOutcomeUnknown(null);
+          setGovPortalTrackingId(outcome.trackingId);
+          toast.success(`Issue #${currentIssue.id} reported. Tracking ID: ${outcome.trackingId}`, {
+            duration: 2000,
+          });
+          return;
+        }
+        if (outcome.kind === "outcome_unknown") {
+          setGovPortalOutcomeUnknown(outcome.message);
+          toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
+          return;
+        }
+        toast.error(`Report failed: ${outcome.message}`, {
+          duration: outcome.kind === "error" ? 4000 : 6000,
         });
-
-        if (!res.ok) {
-          const text = await res.text();
-          toast.error(`Report failed: ${text || res.status}`);
-          return;
-        }
-
-        const json = (await res.json()) as ReportComplaintResponse;
-        const trackingId = json.data?.tracking_id;
-        if (typeof trackingId !== "number") {
-          toast.error("Report succeeded but tracking ID was missing");
-          return;
-        }
-
-        setGovPortalTrackingId(trackingId);
-        toast.success(`Issue #${currentIssue.id} reported. Tracking ID: ${trackingId}`, {
-          duration: 2000,
-        });
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          toast.error(
-            "Gov portal request timed out after 300 seconds. Check on the gov portal and retry if needed.",
-            { duration: 5000 },
-          );
-          return;
-        }
-        toast.error(`Report failed: ${err}`);
       } finally {
-        window.clearTimeout(timeoutId);
         setReportingGovPortal(false);
       }
     },
@@ -468,6 +426,7 @@ export default function ReviewPage() {
         govPortalMetadata={govPortalMetadata}
         govPortalDecision={govPortalDecision}
         govPortalTrackingId={govPortalTrackingId}
+        govPortalOutcomeUnknown={govPortalOutcomeUnknown}
         govPortalDraft={currentIssue ? draftCache[currentIssue.id] : undefined}
         onRetryGovPortalDraft={retryDraft}
         onGovPortalDecisionChange={setGovPortalDecision}

@@ -84,6 +84,24 @@ export interface AdminIssueDetail {
     upvote: boolean;
     is_owner: boolean;
   };
+  /** Complaints filed on government portals for this issue, oldest first. */
+  gov_portal_data?: GovPortalComplaint[];
+}
+
+/** One complaint filed for an issue on a government portal (BBMP: SmartOne BLR). */
+export interface GovPortalComplaint {
+  tracking_id: string;
+  /** As the portal last reported it: OPEN or CLOSED */
+  status: string;
+  portal_name: string;
+  portal_track_link?: string | null;
+  meta_data?: {
+    remarks?: string | null;
+    staff_name?: string | null;
+    mobile_number?: string | null;
+  } | null;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 /** User issue statistics from admin/user/{id}/summary */
@@ -127,6 +145,12 @@ export interface ReportComplaintPayload {
         latitude: string;
         longitude: string;
       };
+      /** File another complaint for an issue that already has one. */
+      rereport?: boolean;
+      /** With rereport: the complaints the operator saw, so a doubled click can't file twice. */
+      existing_complaints?: number;
+      /** After an unknown outcome the operator checked: nothing was filed, so file it again. */
+      force?: boolean;
     };
     /** Omitted to use the BBMP login stored on the server. */
     auth?: {

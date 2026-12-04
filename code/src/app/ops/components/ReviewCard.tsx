@@ -15,9 +15,6 @@ import {
   Maximize2,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
-  Pencil,
-  Send,
 } from "lucide-react";
 import {
   PendingAction,
@@ -27,11 +24,11 @@ import {
   GovPortalReportFormValues,
   GovPortalDecision,
   BbmpDraftState,
-  BbmpReportDraft,
   getTransitionInfo,
 } from "../lib/types";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { GovPortalLocalityMetadata } from "../lib/govPortalMetadata";
+import GovPortalReportPanel from "./GovPortalReportPanel";
 
 interface ReviewCardProps {
   action: PendingAction;
@@ -40,37 +37,21 @@ interface ReviewCardProps {
   userSummary: UserSummary | null;
   onApprove: (actionId: number) => void;
   onReject: (actionId: number) => void;
-  onReportGovPortal: (values: GovPortalReportFormValues) => void;
+  /** `force`: retry after an unknown outcome, once the reviewer found nothing filed on the portal */
+  onReportGovPortal: (values: GovPortalReportFormValues, force: boolean) => void;
   reportingGovPortal: boolean;
   govPortalLocalityKey?: string;
   govPortalMetadata?: GovPortalLocalityMetadata;
   govPortalDecision: GovPortalDecision | null;
   govPortalTrackingId: number | null;
+  /** The backend's message when the last report may have filed (409 OUTCOME_UNKNOWN) */
+  govPortalOutcomeUnknown: string | null;
   /** The AI's draft of the complaint (category, sub-category, description); undefined before it is asked for */
   govPortalDraft?: BbmpDraftState;
   onRetryGovPortalDraft: (issueId: number) => void;
   onGovPortalDecisionChange: (decision: GovPortalDecision | null) => void;
   canModerateAction: boolean;
   processing: boolean;
-}
-
-/** The report form as the issue and the AI draft fill it; the reviewer may change any of it. */
-function initialGovForm(
-  issue: AdminIssueDetail | null,
-  metadata: GovPortalLocalityMetadata | undefined,
-  draft: BbmpReportDraft | null,
-): GovPortalReportFormValues {
-  return {
-    portal: metadata?.portals[0] ?? "",
-    category: draft?.category ?? "",
-    subCategory: draft?.sub_category ?? "",
-    description: draft?.description ?? issue?.description ?? "",
-    mediaUrl: issue?.media_urls?.[0]?.url ?? "",
-    latitude: issue?.location?.lat?.toString() ?? "",
-    longitude: issue?.location?.lng?.toString() ?? "",
-    username: "",
-    password: "",
-  };
 }
 
 const ACTION_COLORS: Record<string, string> = {
@@ -203,6 +184,7 @@ export default function ReviewCard({
   govPortalMetadata,
   govPortalDecision,
   govPortalTrackingId,
+  govPortalOutcomeUnknown,
   govPortalDraft,
   onRetryGovPortalDraft,
   onGovPortalDecisionChange,
@@ -294,76 +276,9 @@ export default function ReviewCard({
   }, [issue?.id, action.action_id]);
 
   // Gov portal report: the AI drafts it, the reviewer reports with one click; the form (Edit) is optional
-  const [showGovPortalForm, setShowGovPortalForm] = useState(false);
   const metadata = govPortalMetadata;
   // Only Bengaluru has a gov portal integration today
   const portalName = govPortalLocalityKey === "bengaluru" ? "BBMP" : "gov portal";
-  const draft = govPortalDraft?.status === "ready" ? govPortalDraft.draft : null;
-  const [govFormValues, setGovFormValues] = useState<GovPortalReportFormValues>(() =>
-    initialGovForm(issue, metadata, draft),
-  );
-  // Set once the reviewer changes the form, so a draft that arrives later never overwrites it
-  const [govFormEdited, setGovFormEdited] = useState(false);
-
-  useEffect(() => {
-    setGovFormEdited(false);
-    setShowGovPortalForm(false);
-  }, [issue?.id, action.action_id]);
-
-  useEffect(() => {
-    if (!govFormEdited) setGovFormValues(initialGovForm(issue, metadata, draft));
-  }, [issue, metadata, draft, govFormEdited]);
-
-  // Open the form when one click cannot report: no draft, no category picked, or no stored login
-  useEffect(() => {
-    if (
-      govPortalDraft?.status === "failed" ||
-      (draft && (!draft.category || !draft.sub_category || !draft.login_configured))
-    ) {
-      setShowGovPortalForm(true);
-    }
-  }, [govPortalDraft?.status, draft]);
-
-  const subCategoryOptions = metadata?.subcategories[govFormValues.category] ?? [];
-
-  const handleGovFormChange = (
-    field: keyof GovPortalReportFormValues,
-    value: string,
-  ) => {
-    setGovFormEdited(true);
-    setGovFormValues((prev) =>
-      // A new category clears the sub-category: the reviewer picks one of its own
-      field === "category"
-        ? { ...prev, category: value, subCategory: "" }
-        : { ...prev, [field]: value },
-    );
-  };
-
-  const typedUsername = govFormValues.username.trim() !== "";
-  const typedPassword = govFormValues.password !== "";
-  const halfLogin = typedUsername !== typedPassword;
-  // Without a stored login (the draft says so) the reviewer must type one
-  const needsLogin = draft !== null && !draft.login_configured && !typedUsername;
-  const govReportReady =
-    Boolean(govFormValues.portal && govFormValues.category && govFormValues.subCategory) &&
-    !halfLogin &&
-    !needsLogin;
-  const govReportMissing =
-    !govFormValues.category || !govFormValues.subCategory
-      ? "Pick a category and sub-category under Edit."
-      : halfLogin
-        ? draft && !draft.login_configured
-          ? `Enter both the ${portalName} username and password.`
-          : `Enter both the ${portalName} username and password, or neither to use the saved login.`
-        : needsLogin
-          ? `No ${portalName} login is saved on the server: enter one under Edit.`
-          : null;
-
-  const handleGovPortalSubmit = () => {
-    if (!govReportReady || reportingGovPortal || govPortalTrackingId !== null) return;
-    onGovPortalDecisionChange("YES");
-    onReportGovPortal(govFormValues);
-  };
 
   const moderationBlockedMessage =
     metadata && !canModerateAction
@@ -645,253 +560,57 @@ export default function ReviewCard({
         </div>
       )}
 
+      {/* Already reported: show the complaints; reporting again is done from History */}
+      {metadata && issue?.gov_portal_data && issue.gov_portal_data.length > 0 && (
+        <div className="border-t border-zinc-800 px-4 py-3 bg-zinc-900/60 text-xs space-y-1">
+          <p className="font-medium text-zinc-300">Already reported to {portalName}</p>
+          <p className="text-zinc-400">
+            {issue.gov_portal_data
+              .map((c) => `${c.tracking_id} (${c.status})`)
+              .join(", ")}
+          </p>
+          <p className="text-zinc-500">To file another complaint, open the issue under History.</p>
+        </div>
+      )}
+
       {/* Gov portal reporting: the AI's draft, one click to report; Edit is optional */}
-      {metadata && (
-        <div className="border-t border-zinc-800 px-4 py-3 bg-zinc-900/60 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium text-zinc-200">Report to {portalName}?</p>
-            <p className="text-xs text-zinc-500 capitalize">Locality: {govPortalLocalityKey}</p>
-          </div>
-
-          {govPortalTrackingId !== null ? (
-            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-              Reported to {portalName}. Tracking ID: {govPortalTrackingId}
-            </div>
-          ) : (
-            <div className="rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-xs space-y-1.5">
-              <div className="flex items-center gap-1.5 text-zinc-500">
-                <Sparkles className="w-3 h-3" />
-                {govPortalDraft?.status === "loading" ? (
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    AI is drafting the complaint from the photo&hellip;
-                  </span>
-                ) : govPortalDraft?.status === "failed" ? (
-                  <span className="text-amber-400">
-                    AI draft failed: {govPortalDraft.message}{" "}
-                    {issue && (
-                      <button
-                        type="button"
-                        onClick={() => onRetryGovPortalDraft(issue.id)}
-                        className="underline hover:text-amber-300"
-                      >
-                        Try again
-                      </button>
-                    )}
-                  </span>
-                ) : draft ? (
-                  <span>
-                    {govFormEdited ? "AI draft, edited" : "AI draft"}
-                    {draft.generated_by && <span className="text-zinc-600"> &middot; {draft.generated_by}</span>}
-                  </span>
-                ) : (
-                  <span>Waiting for the issue&hellip;</span>
-                )}
-              </div>
-
-              {govFormValues.category ? (
-                <p className="text-zinc-200">
-                  {govFormValues.category}
-                  {govFormValues.subCategory && (
-                    <span className="text-zinc-400"> &rsaquo; {govFormValues.subCategory}</span>
-                  )}
-                </p>
-              ) : (
-                draft?.ai_error && <p className="text-amber-400">{draft.ai_error}</p>
-              )}
-
-              {govFormValues.description ? (
-                <p className="text-zinc-300">
-                  &ldquo;{govFormValues.description}&rdquo;
-                  {!govFormEdited && draft?.description_source && (
-                    <span className="text-zinc-600">
-                      {" "}
-                      &middot; {draft.description_source === "AI" ? "written by AI" : "reporter's words"}
-                    </span>
-                  )}
-                </p>
-              ) : (
-                draft && <p className="text-zinc-500">No description</p>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={handleGovPortalSubmit}
-              disabled={!govReportReady || reportingGovPortal || govPortalTrackingId !== null}
-              className="bg-sky-600 hover:bg-sky-500 text-white"
-            >
-              {reportingGovPortal ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                  Reporting&hellip;
-                </>
-              ) : govPortalTrackingId !== null ? (
-                "Reported"
-              ) : (
-                <>
-                  <Send className="w-4 h-4 mr-1" />
-                  Report to {portalName}
-                </>
-              )}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowGovPortalForm((open) => !open)}
-              disabled={govPortalTrackingId !== null}
-              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-            >
-              <Pencil className="w-4 h-4 mr-1" />
-              {showGovPortalForm ? "Hide edit" : "Edit"}
-            </Button>
-            <Button
-              size="sm"
-              variant={govPortalDecision === "NO" ? "default" : "outline"}
-              onClick={() => {
-                onGovPortalDecisionChange("NO");
-                setShowGovPortalForm(false);
-              }}
-              disabled={reportingGovPortal || govPortalTrackingId !== null}
-              className={
-                govPortalDecision === "NO"
-                  ? "bg-zinc-700 text-white hover:bg-zinc-600"
-                  : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-              }
-            >
-              Don&apos;t report
-            </Button>
-          </div>
-
-          {govPortalTrackingId === null && govReportMissing && draft && (
-            <p className="text-xs text-amber-400">{govReportMissing}</p>
-          )}
-          {reportingGovPortal && (
-            <p className="text-xs text-zinc-500">
-              Filing on the portal takes about a minute (up to 300 seconds).
-            </p>
-          )}
-
-          {showGovPortalForm && govPortalTrackingId === null && (
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="text-xs text-zinc-400">
-                  Portal
-                  <select
-                    value={govFormValues.portal}
-                    onChange={(e) => handleGovFormChange("portal", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  >
-                    {metadata.portals.map((portal) => (
-                      <option key={portal} value={portal}>
-                        {portal}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="text-xs text-zinc-400">
-                  Category
-                  <select
-                    value={govFormValues.category}
-                    onChange={(e) => handleGovFormChange("category", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  >
-                    <option value="">Choose&hellip;</option>
-                    {metadata.categories.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="text-xs text-zinc-400">
-                  Sub-category
-                  <select
-                    value={govFormValues.subCategory}
-                    onChange={(e) => handleGovFormChange("subCategory", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  >
-                    <option value="">Choose&hellip;</option>
-                    {subCategoryOptions.map((subCategory) => (
-                      <option key={subCategory} value={subCategory}>
-                        {subCategory}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <label className="block text-xs text-zinc-400">
-                Description (the portal takes letters and spaces only; anything else is removed)
-                <textarea
-                  value={govFormValues.description}
-                  onChange={(e) => handleGovFormChange("description", e.target.value)}
-                  rows={3}
-                  className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                />
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <label className="text-xs text-zinc-400 sm:col-span-3">
-                  Media URL
-                  <input
-                    value={govFormValues.mediaUrl}
-                    onChange={(e) => handleGovFormChange("mediaUrl", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  />
-                </label>
-                <label className="text-xs text-zinc-400">
-                  Latitude
-                  <input
-                    value={govFormValues.latitude}
-                    onChange={(e) => handleGovFormChange("latitude", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  />
-                </label>
-                <label className="text-xs text-zinc-400">
-                  Longitude
-                  <input
-                    value={govFormValues.longitude}
-                    onChange={(e) => handleGovFormChange("longitude", e.target.value)}
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className="text-xs text-zinc-400">
-                  {portalName} username
-                  <input
-                    value={govFormValues.username}
-                    onChange={(e) => handleGovFormChange("username", e.target.value)}
-                    placeholder={draft && !draft.login_configured ? "Required" : "Saved login"}
-                    autoComplete="off"
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  />
-                </label>
-                <label className="text-xs text-zinc-400">
-                  {portalName} password
-                  <input
-                    type="password"
-                    value={govFormValues.password}
-                    onChange={(e) => handleGovFormChange("password", e.target.value)}
-                    placeholder={draft && !draft.login_configured ? "Required" : "Saved login"}
-                    autoComplete="new-password"
-                    className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-                  />
-                </label>
-              </div>
-              <p className="text-[11px] text-zinc-500">
-                {draft && !draft.login_configured
-                  ? `No ${portalName} login is saved on the server, so enter the #local account's login.`
-                  : "Leave the login blank to use the #local account saved on the server."}
-              </p>
-            </div>
-          )}
+      {metadata && !issue?.gov_portal_data?.length && (
+        <div className="border-t border-zinc-800 px-4 py-3 bg-zinc-900/60">
+          <GovPortalReportPanel
+            issue={issue}
+            metadata={metadata}
+            localityKey={govPortalLocalityKey}
+            draft={govPortalDraft}
+            onRetryDraft={onRetryGovPortalDraft}
+            onReport={(values, force) => {
+              onGovPortalDecisionChange("YES");
+              onReportGovPortal(values, force);
+            }}
+            reporting={reportingGovPortal}
+            trackingId={govPortalTrackingId}
+            outcomeUnknown={govPortalOutcomeUnknown}
+            resetKey={`${issue?.id}-${action.action_id}`}
+            title={`Report to ${portalName}?`}
+            reportLabel={`Report to ${portalName}`}
+            extraButtons={(closeForm) => (
+              <Button
+                size="sm"
+                variant={govPortalDecision === "NO" ? "default" : "outline"}
+                onClick={() => {
+                  onGovPortalDecisionChange("NO");
+                  closeForm();
+                }}
+                disabled={reportingGovPortal || govPortalTrackingId !== null}
+                className={
+                  govPortalDecision === "NO"
+                    ? "bg-zinc-700 text-white hover:bg-zinc-600"
+                    : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                }
+              >
+                Don&apos;t report
+              </Button>
+            )}
+          />
         </div>
       )}
 
