@@ -113,8 +113,6 @@ function GovPortalSection({
   const [reporting, setReporting] = useState(false);
   const [trackingId, setTrackingId] = useState<number | null>(null);
   const [outcomeUnknown, setOutcomeUnknown] = useState<string | null>(null);
-  // The complaints the operator saw when they started: a re-report files the one after these
-  const [seen, setSeen] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   const loadDraft = useCallback(async () => {
@@ -128,7 +126,6 @@ function GovPortalSection({
 
   const start = () => {
     setOpen(true);
-    setSeen(complaints.length);
     setTrackingId(null);
     setOutcomeUnknown(null);
     setAttempt((n) => n + 1);
@@ -138,11 +135,7 @@ function GovPortalSection({
   const report = async (values: GovPortalReportFormValues, force: boolean) => {
     setReporting(true);
     try {
-      const outcome = await reportComplaint(issue.id, values, {
-        rereport: seen > 0,
-        existingComplaints: seen,
-        force,
-      });
+      const outcome = await reportComplaint(issue.id, values, { force });
       if (outcome.ok) {
         setOutcomeUnknown(null);
         setTrackingId(outcome.trackingId);
@@ -153,13 +146,6 @@ function GovPortalSection({
       if (outcome.kind === "outcome_unknown") {
         setOutcomeUnknown(outcome.message);
         toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
-        return;
-      }
-      if (outcome.kind === "already_reported") {
-        // Someone (or an earlier click) filed one since this page loaded: show it before anything else
-        toast.error(outcome.message, { duration: 6000 });
-        setOpen(false);
-        onIssueChanged(issue.id);
         return;
       }
       toast.error(`Report failed: ${outcome.message}`, { duration: 6000 });
@@ -197,10 +183,10 @@ function GovPortalSection({
 
       {open && metadata && (
         <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3">
-          {seen > 0 && trackingId === null && (
+          {complaints.length > 0 && trackingId === null && (
             <p className="mb-2 text-xs text-amber-400">
-              This files complaint {seen + 1} for this issue on {portalName}, next to the{" "}
-              {seen === 1 ? "one" : seen} above.
+              This files another complaint for this issue on {portalName}, next to the{" "}
+              {complaints.length === 1 ? "one" : complaints.length} above.
             </p>
           )}
           <GovPortalReportPanel
@@ -214,8 +200,8 @@ function GovPortalSection({
             trackingId={trackingId}
             outcomeUnknown={outcomeUnknown}
             resetKey={`${issue.id}-${attempt}`}
-            title={seen > 0 ? `Report to ${portalName} again` : `Report to ${portalName}`}
-            reportLabel={seen > 0 ? "Report again" : `Report to ${portalName}`}
+            title={complaints.length > 0 ? `Report to ${portalName} again` : `Report to ${portalName}`}
+            reportLabel={complaints.length > 0 ? "Report again" : `Report to ${portalName}`}
             extraButtons={() => (
               <Button
                 size="sm"

@@ -145,10 +145,6 @@ export interface ReportComplaintPayload {
         latitude: string;
         longitude: string;
       };
-      /** File another complaint for an issue that already has one. */
-      rereport?: boolean;
-      /** With rereport: the complaints the operator saw, so a doubled click can't file twice. */
-      existing_complaints?: number;
       /** After an unknown outcome the operator checked: nothing was filed, so file it again. */
       force?: boolean;
     };

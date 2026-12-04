@@ -11,9 +11,6 @@ import {
 const REPORT_WAIT_MS = 300_000;
 
 export interface ReportOptions {
-  /** File another complaint for an issue that already has `existingComplaints` of them */
-  rereport?: boolean;
-  existingComplaints?: number;
   /** After an unknown outcome: the operator checked the portal and nothing was filed */
   force?: boolean;
 }
@@ -24,10 +21,10 @@ export type ReportOutcome =
       ok: false;
       /**
        * outcome_unknown: the complaint may have been filed (check the portal, then retry with force);
-       * already_reported: the issue has (more) complaints than the operator saw; error: nothing was
-       * filed or the request failed; timeout: no answer in time, the portal may still be filing.
+       * error: nothing was filed or the request failed; timeout: no answer in time, the portal may
+       * still be filing.
        */
-      kind: "outcome_unknown" | "already_reported" | "error" | "timeout";
+      kind: "outcome_unknown" | "error" | "timeout";
       message: string;
     };
 
@@ -51,9 +48,6 @@ export function reportPayload(
           latitude: values.latitude,
           longitude: values.longitude,
         },
-        ...(options.rereport
-          ? { rereport: true, existing_complaints: options.existingComplaints }
-          : {}),
         ...(options.force ? { force: true } : {}),
       },
       ...(username || values.password ? { auth: { username, password: values.password } } : {}),
@@ -94,7 +88,6 @@ export async function reportComplaint(
       const { type, message } = readError(await res.text());
       const text = message || String(res.status);
       if (type === "OUTCOME_UNKNOWN") return { ok: false, kind: "outcome_unknown", message: text };
-      if (type === "ALREADY_REPORTED") return { ok: false, kind: "already_reported", message: text };
       return { ok: false, kind: "error", message: text };
     }
     const json = (await res.json()) as ReportComplaintResponse;
