@@ -50,6 +50,9 @@ function errorText(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+/** How many hashtags are generated at the same time. */
+const GENERATE_PARALLEL = 4;
+
 function reasonLabel(value: QuizRejectReason | null): string {
   return REJECT_REASONS.find((r) => r.value === value)?.label ?? "";
 }
@@ -187,20 +190,25 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
     const failed: string[] = [];
     setStatus([{ kind: "run", text: `Generating… 0 of ${targets.length} done` }]);
     try {
-      for (const tag of targets) {
-        try {
-          const made = await readData<unknown[]>(
-            await adminFetch(ADMIN_API.generateQuizzes(tag), { method: "POST" }),
-          );
-          created += made.length;
-          if (made.length === 0) failed.push(tag);
-        } catch {
-          failed.push(tag);
+      // A few hashtags at a time. Each request makes at most one quiz for its own locality.
+      const queue = [...targets];
+      const worker = async () => {
+        for (let tag = queue.shift(); tag !== undefined; tag = queue.shift()) {
+          try {
+            const made = await readData<unknown[]>(
+              await adminFetch(ADMIN_API.generateQuizzes(tag), { method: "POST" }),
+            );
+            created += made.length;
+            if (made.length === 0) failed.push(tag);
+          } catch {
+            failed.push(tag);
+          }
+          done++;
+          setStatus([{ kind: "run", text: `Generating… ${done} of ${targets.length} done` }]);
+          await onGenerated();
         }
-        done++;
-        setStatus([{ kind: "run", text: `Generating… ${done} of ${targets.length} done` }]);
-        await onGenerated();
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(GENERATE_PARALLEL, targets.length) }, worker));
       const lines: { kind: "run" | "fail"; text: string }[] = [
         { kind: "run", text: `Done. ${plural(created, "quiz", "quizzes")} added to Pending.` },
       ];
