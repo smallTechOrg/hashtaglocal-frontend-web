@@ -10,14 +10,27 @@ import { AdminLocalityOption } from "../lib/types";
 import {
   QueuedCount,
   QuizRejectReason,
+  QuizRejectSubReason,
   QuizReviewItem,
   REJECT_REASONS,
+  REJECT_SUB_REASONS,
 } from "../lib/quizReviewTypes";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import PromptsTab from "./PromptsTab";
+import ScheduledTab from "./ScheduledTab";
 
-type Tab = "generate" | "pending" | "queued" | "rejected";
+type Tab = "generate" | "pending" | "queued" | "scheduled" | "rejected" | "prompts";
+
+const TABS: [Tab, string][] = [
+  ["generate", "Generate"],
+  ["pending", "Pending"],
+  ["queued", "Queued"],
+  ["scheduled", "Scheduled"],
+  ["rejected", "Rejected"],
+  ["prompts", "Prompts"],
+];
 
 /** Queued-count at or above this is healthy (green); 1 up to it is low (amber); 0 is empty (red). */
 const QUEUE_HEALTHY_AT = 7;
@@ -81,6 +94,17 @@ export default function QuizGenerationPage() {
     loadPending();
   }, [loadPending]);
 
+  // A link such as /ops/quiz-generation#scheduled opens that tab.
+  useEffect(() => {
+    const fromLink = TABS.find(([key]) => key === window.location.hash.slice(1));
+    if (fromLink) setTab(fromLink[0]);
+  }, []);
+
+  function openTab(key: Tab) {
+    setTab(key);
+    window.history.replaceState(null, "", `#${key}`);
+  }
+
   return (
     <div className={`px-4 py-6 max-w-7xl mx-auto ${tab === "pending" && pending.length > 0 ? "pb-28" : ""}`}>
       <div className="flex flex-wrap items-center gap-3 mb-5">
@@ -90,19 +114,12 @@ export default function QuizGenerationPage() {
       {/* overflow-y-hidden: the tabs' -mb-px underline overlaps the border by 1px, which would
           otherwise show a tiny vertical scrollbar (overflow-x-auto makes overflow-y auto too). */}
       <div role="tablist" className="flex gap-1 mb-5 border-b border-zinc-800 overflow-x-auto overflow-y-hidden">
-        {(
-          [
-            ["generate", "Generate"],
-            ["pending", "Pending"],
-            ["queued", "Queued"],
-            ["rejected", "Rejected"],
-          ] as [Tab, string][]
-        ).map(([key, label]) => (
+        {TABS.map(([key, label]) => (
           <button
             key={key}
             role="tab"
             aria-selected={tab === key}
-            onClick={() => setTab(key)}
+            onClick={() => openTab(key)}
             className={`px-4 py-2 text-sm -mb-px border-b-2 transition whitespace-nowrap ${
               tab === key ? "border-emerald-500 text-white" : "border-transparent text-zinc-400 hover:text-white"
             }`}
@@ -120,7 +137,9 @@ export default function QuizGenerationPage() {
       {tab === "generate" && <GenerateTab onGenerated={loadPending} />}
       {tab === "pending" && <PendingTab pending={pending} loading={loadingPending} onChanged={loadPending} />}
       {tab === "queued" && <QueuedTab />}
+      {tab === "scheduled" && <ScheduledTab />}
       {tab === "rejected" && <RejectedTab />}
+      {tab === "prompts" && <PromptsTab />}
     </div>
   );
 }
@@ -311,7 +330,12 @@ function PendingTab({
     }
   }
 
-  async function reject(quiz: QuizReviewItem, reason: QuizRejectReason, note: string) {
+  async function reject(
+    quiz: QuizReviewItem,
+    reason: QuizRejectReason,
+    subReason: QuizRejectSubReason | null,
+    note: string,
+  ) {
     setRejecting(null);
     setRegenerating((prev) => new Map(prev).set(quiz.id, quiz.hashtag));
     toast.success("Rejected. Generating a new quiz…");
@@ -320,7 +344,7 @@ function PendingTab({
         await adminFetch(ADMIN_API.rejectQuiz(quiz.id), {
           method: "POST",
           headers: JSON_HEADERS,
-          body: JSON.stringify({ reason, note: note.trim() || null }),
+          body: JSON.stringify({ reason, sub_reason: subReason, note: note.trim() || null }),
         }),
       );
       await onChanged();
@@ -458,7 +482,7 @@ function PendingTab({
         <RejectDialog
           quiz={rejecting}
           onClose={() => setRejecting(null)}
-          onSubmit={(reason, note) => reject(rejecting, reason, note)}
+          onSubmit={(reason, subReason, note) => reject(rejecting, reason, subReason, note)}
         />
       )}
     </div>
@@ -472,10 +496,12 @@ function RejectDialog({
 }: {
   quiz: QuizReviewItem;
   onClose: () => void;
-  onSubmit: (reason: QuizRejectReason, note: string) => void;
+  onSubmit: (reason: QuizRejectReason, subReason: QuizRejectSubReason | null, note: string) => void;
 }) {
   const [reason, setReason] = useState<QuizRejectReason | "">("");
+  const [subReason, setSubReason] = useState<QuizRejectSubReason | "">("");
   const [note, setNote] = useState("");
+  const subReasons = REJECT_SUB_REASONS.filter((r) => r.reason === reason);
 
   const needsNote = reason === "OTHER";
   const canSubmit = reason !== "" && (!needsNote || note.trim() !== "");
@@ -492,7 +518,10 @@ function RejectDialog({
         <select
           id="reject-reason"
           value={reason}
-          onChange={(e) => setReason(e.target.value as QuizRejectReason | "")}
+          onChange={(e) => {
+            setReason(e.target.value as QuizRejectReason | "");
+            setSubReason("");
+          }}
           className="w-full h-8 mb-3 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
         >
           <option value="">Select a reason</option>
@@ -502,6 +531,27 @@ function RejectDialog({
             </option>
           ))}
         </select>
+
+        {subReasons.length > 0 && (
+          <>
+            <label className="text-sm font-semibold text-zinc-200 block mb-1" htmlFor="reject-sub-reason">
+              Detail <span className="font-normal text-zinc-400">(optional)</span>
+            </label>
+            <select
+              id="reject-sub-reason"
+              value={subReason}
+              onChange={(e) => setSubReason(e.target.value as QuizRejectSubReason | "")}
+              className="w-full h-8 mb-3 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+            >
+              <option value="">No detail</option>
+              {subReasons.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
 
         <label className="text-sm font-semibold text-zinc-200 block mb-1" htmlFor="reject-note">
           Note{" "}
@@ -527,7 +577,7 @@ function RejectDialog({
           <Button
             size="sm"
             disabled={!canSubmit}
-            onClick={() => reason && onSubmit(reason, note)}
+            onClick={() => reason && onSubmit(reason, subReason || null, note)}
             className="bg-red-800 hover:bg-red-700 text-white disabled:opacity-40"
           >
             Reject quiz
@@ -673,6 +723,8 @@ function RejectedTab() {
                     <td className="px-4 py-2.5">
                       <span className="text-xs font-medium px-2 py-px rounded-md border bg-red-900/40 text-red-400 border-red-800 whitespace-nowrap">
                         {reasonLabel(r.rejection_reason)}
+                        {r.rejection_sub_reason &&
+                          ` · ${REJECT_SUB_REASONS.find((x) => x.value === r.rejection_sub_reason)?.label ?? ""}`}
                       </span>
                       {r.rejection_note && <p className="text-sm text-zinc-400 mt-1">{r.rejection_note}</p>}
                     </td>

@@ -135,6 +135,26 @@ export const ADMIN_API = {
   /** Queued quiz count per hashtag (0 when none) */
   queuedCounts: `${BASE_URL}/admin/quiz/queued-counts`,
 
+  // ---- Quiz prompts: which prompt writes and checks quizzes, and how each performs ----
+
+  /** GET: the Prompts tab data. POST: create a generator prompt (body: { name, description, prompt_text }) */
+  quizPrompts: `${BASE_URL}/admin/quiz-prompts`,
+
+  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version */
+  quizPrompt: (key: string) => `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}`,
+
+  /** GET: every version of a prompt, newest first */
+  quizPromptVersions: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/versions`,
+
+  /** PUT: add a generator prompt to the rotation or remove it (body: { active }) */
+  quizPromptRotation: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/rotation`,
+
+  /** GET: why one prompt version's quizzes were rejected, by the evaluator and by admins */
+  quizPromptRejections: (promptId: number) =>
+    `${BASE_URL}/admin/quiz-prompts/versions/${promptId}/rejections`,
+
   // ---- City bulletin: bulletins (weather + editable AI summary) ----
 
   /** List bulletins; optional ?locality_id= & ?date=YYYY-MM-DD filters */
