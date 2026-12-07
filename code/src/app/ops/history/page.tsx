@@ -64,31 +64,90 @@ function formatTime(dateStr: string | null) {
 
 type IssueCache = Record<number, AdminIssueDetail | "loading" | "error">;
 
-/** The complaints filed for an issue on the gov portal, as the daily tracking last saw them. */
-function ComplaintList({ complaints }: { complaints: GovPortalComplaint[] }) {
+/** The portals' names as the Ops pages show them. */
+const PORTAL_LABEL: Record<string, string> = { SMARTONEBLR: "BBMP" };
+
+/** Colours of a filed complaint by its portal status: sky while open, green once closed. */
+function complaintTone(status: string) {
+  return status === "CLOSED"
+    ? { chip: "bg-emerald-950 text-emerald-200 border border-emerald-800", dot: "bg-emerald-400" }
+    : { chip: "bg-sky-950 text-sky-300 border border-sky-700", dot: "bg-sky-400" };
+}
+
+function formatDateTime(dateStr: string) {
+  return new Date(dateStr).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/**
+ * A History row's gov portal state: the latest complaint's tracking ID and status, or how many were
+ * filed. Nothing for an issue with no complaint.
+ */
+function PortalChip({ complaints }: { complaints: GovPortalComplaint[] }) {
+  const latest = complaints[complaints.length - 1];
+  if (!latest) return null;
+  const tone = complaintTone(latest.status);
+  const portal = PORTAL_LABEL[latest.portal_name] ?? latest.portal_name;
+  const filed = complaints.length > 1 ? `Filed ×${complaints.length}` : `#${latest.tracking_id}`;
   return (
-    <ul className="space-y-1">
-      {complaints.map((c) => (
-        <li
-          key={c.tracking_id}
-          className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-zinc-950/60 px-2.5 py-1.5 text-xs"
-        >
-          <span className="font-mono text-zinc-200">{c.tracking_id}</span>
-          <Badge
-            className={`text-[10px] px-1.5 py-0 ${
-              c.status === "OPEN"
-                ? "bg-amber-900 text-amber-300 border border-amber-700"
-                : "bg-zinc-700 text-zinc-300 border border-zinc-600"
-            }`}
+    <span className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs ${tone.chip}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+      {portal} · {filed} · {latest.status}
+    </span>
+  );
+}
+
+/** An issue's complaints, newest first, as the portal's tracking last saw them. */
+function ComplaintTimeline({ complaints }: { complaints: GovPortalComplaint[] }) {
+  return (
+    <ol className="px-3.5 pt-1.5 pb-2.5">
+      {[...complaints].reverse().map((c) => {
+        const tone = complaintTone(c.status);
+        const officer = [
+          c.meta_data?.staff_name && `Officer: ${c.meta_data.staff_name}`,
+          c.meta_data?.remarks && `“${c.meta_data.remarks}”`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li
+            key={c.tracking_id}
+            className="grid grid-cols-[116px_18px_minmax(0,1fr)] gap-2.5 border-b border-zinc-800/60 py-2 last:border-b-0"
           >
-            {c.status}
-          </Badge>
-          <span className="text-zinc-500">filed {formatTime(c.created_at)}</span>
-          {c.meta_data?.staff_name && <span className="text-zinc-400">{c.meta_data.staff_name}</span>}
-          {c.meta_data?.remarks && <span className="text-zinc-500 italic">{c.meta_data.remarks}</span>}
-        </li>
-      ))}
-    </ul>
+            <span className="text-xs text-zinc-400">{formatDateTime(c.created_at)}</span>
+            <span className={`mt-1 h-2.5 w-2.5 rounded-full ring-[3px] ring-[#111113] ${tone.dot}`} />
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2 py-px text-[11px] font-semibold ${tone.chip}`}>Filed</span>
+                {c.portal_track_link ? (
+                  <a
+                    href={c.portal_track_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-xs text-zinc-200 hover:underline"
+                  >
+                    #{c.tracking_id}
+                  </a>
+                ) : (
+                  <span className="font-mono text-xs text-zinc-200">#{c.tracking_id}</span>
+                )}
+                <span className="text-xs text-zinc-400">{c.status} on portal</span>
+              </div>
+              {officer && <span className="text-xs text-zinc-400">{officer}</span>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -108,11 +167,14 @@ function GovPortalSection({
   );
   const complaints = issue.gov_portal_data ?? [];
   const portalName = localityKey === "bengaluru" ? "BBMP" : "gov portal";
+  const portalTitle = localityKey === "bengaluru" ? "BBMP · SmartOne BLR" : "Gov portal";
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<BbmpDraftState | undefined>(undefined);
   const [reporting, setReporting] = useState(false);
   const [trackingId, setTrackingId] = useState<number | null>(null);
   const [outcomeUnknown, setOutcomeUnknown] = useState<string | null>(null);
+  // The last attempt's error while this page is open: failed attempts are not saved
+  const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const loadDraft = useCallback(async () => {
@@ -128,6 +190,7 @@ function GovPortalSection({
     setOpen(true);
     setTrackingId(null);
     setOutcomeUnknown(null);
+    setFailure(null);
     setAttempt((n) => n + 1);
     if (!draft || draft.status === "failed") loadDraft();
   };
@@ -138,6 +201,7 @@ function GovPortalSection({
       const outcome = await reportComplaint(issue.id, values, { force });
       if (outcome.ok) {
         setOutcomeUnknown(null);
+        setFailure(null);
         setTrackingId(outcome.trackingId);
         toast.success(`Issue #${issue.id} reported. Tracking ID: ${outcome.trackingId}`);
         onIssueChanged(issue.id);
@@ -148,6 +212,7 @@ function GovPortalSection({
         toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
         return;
       }
+      setFailure(outcome.message);
       toast.error(`Report failed: ${outcome.message}`, { duration: 6000 });
     } finally {
       setReporting(false);
@@ -156,33 +221,48 @@ function GovPortalSection({
 
   const canReport = Boolean(metadata) && issue.status === "OPEN";
   if (complaints.length === 0 && !canReport) return null;
+  const latest = complaints[complaints.length - 1];
+  const reported = complaints.length === 1 ? "once" : `${complaints.length} times`;
 
   return (
-    <div className="mt-3 pt-3 border-t border-zinc-800 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-          <Landmark className="w-3.5 h-3.5" />
-          {complaints.length === 0
-            ? `Not reported to ${portalName}`
-            : `${portalName} complaints (${complaints.length})`}
-        </p>
+    <div className="mt-3 rounded-lg border border-zinc-800 bg-[#111113]">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-zinc-800 px-3.5 py-3">
+        <Landmark className="h-4 w-4 text-zinc-400" />
+        <div className="mr-auto flex flex-col gap-0.5">
+          <span className="text-sm font-semibold text-zinc-200">{portalTitle}</span>
+          <span className="text-xs text-zinc-400">
+            {latest
+              ? `Reported ${reported} · last filed ${formatDate(latest.created_at)}`
+              : `Not reported to ${portalName}`}
+          </span>
+        </div>
         {canReport && !open && (
           <Button
             size="sm"
-            variant="outline"
+            variant={latest ? "outline" : "default"}
             onClick={start}
-            className="h-7 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+            className={
+              latest
+                ? "h-8 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                : "h-8 bg-zinc-200 text-zinc-900 hover:bg-white"
+            }
           >
             <Send className="w-3.5 h-3.5 mr-1" />
-            {complaints.length === 0 ? `Report to ${portalName}` : `Report to ${portalName} again`}
+            {latest ? `Report to ${portalName} again` : `Report to ${portalName}`}
           </Button>
         )}
       </div>
 
-      {complaints.length > 0 && <ComplaintList complaints={complaints} />}
+      {failure && (
+        <p className="mx-3.5 mt-3 rounded-md border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+          Report failed: {failure}
+        </p>
+      )}
+
+      {complaints.length > 0 && <ComplaintTimeline complaints={complaints} />}
 
       {open && metadata && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3">
+        <div className="m-3 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3">
           {complaints.length > 0 && trackingId === null && (
             <p className="mb-2 text-xs text-amber-400">
               This files another complaint for this issue on {portalName}, next to the{" "}
@@ -334,6 +414,7 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [actionFilter, setActionFilter] = useState<string | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<string | null>(null);
+  const [reportedOnly, setReportedOnly] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [issueCache, setIssueCache] = useState<IssueCache>({});
 
@@ -383,8 +464,14 @@ export default function HistoryPage() {
       const res = await adminFetch(ADMIN_API.issue(issueId));
       if (!res.ok) return;
       const json = await res.json();
-      const issue = json.data?.issue ?? json.data ?? json;
+      const issue: AdminIssueDetail = json.data?.issue ?? json.data ?? json;
       setIssueCache((prev) => ({ ...prev, [issueId]: issue }));
+      // The issue's rows show its complaints too
+      setActions((prev) =>
+        prev.map((a) =>
+          a.issue_id === issueId ? { ...a, gov_portal_data: issue.gov_portal_data ?? [] } : a,
+        ),
+      );
     } catch {
       // keep the copy shown
     }
@@ -393,6 +480,7 @@ export default function HistoryPage() {
   const filtered = actions.filter((a) => {
     if (actionFilter && a.action !== actionFilter) return false;
     if (outcomeFilter && a.approval_status !== outcomeFilter) return false;
+    if (reportedOnly && !a.gov_portal_data?.length) return false;
     return true;
   });
 
@@ -468,6 +556,20 @@ export default function HistoryPage() {
             </button>
           ))}
         </div>
+
+        <button
+          onClick={() => setReportedOnly((on) => !on)}
+          aria-pressed={reportedOnly}
+          title="Issues with a complaint filed on the govt portal. Bengaluru (BBMP) only for now."
+          className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded border transition ${
+            reportedOnly
+              ? "border-sky-700 bg-sky-950 text-sky-300"
+              : "border-zinc-700 text-zinc-400 hover:bg-zinc-800"
+          }`}
+        >
+          <Landmark className="w-3 h-3" />
+          Reported to govt
+        </button>
       </div>
 
       {/* List */}
@@ -475,7 +577,7 @@ export default function HistoryPage() {
         <div className="flex flex-col items-center justify-center py-20 gap-2">
           <p className="text-zinc-500 text-sm">No results match your filters.</p>
           <button
-            onClick={() => { setActionFilter(null); setOutcomeFilter(null); }}
+            onClick={() => { setActionFilter(null); setOutcomeFilter(null); setReportedOnly(false); }}
             className="text-xs text-zinc-400 hover:text-white underline"
           >
             Clear filters
@@ -536,6 +638,8 @@ export default function HistoryPage() {
                       {action.submitted_by_username}
                     </span>
                   </div>
+
+                  <PortalChip complaints={action.gov_portal_data ?? []} />
 
                   {/* Timestamp */}
                   <div className="flex-shrink-0 text-right">
