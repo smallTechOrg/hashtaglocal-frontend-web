@@ -11,10 +11,11 @@ import {
   GovPortalReportFormValues,
 } from "../lib/types";
 import { getGovPortalMetadataForHashtags } from "../lib/govPortalMetadata";
-import { fetchReportDraft, reportComplaint } from "../lib/govPortalReport";
+import { fetchReportDraft, linkComplaint, reportComplaint } from "../lib/govPortalReport";
 import GovPortalReportPanel from "../components/GovPortalReportPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Loader2,
   RefreshCw,
@@ -30,6 +31,7 @@ import {
   ImageIcon,
   Landmark,
   Send,
+  Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -152,6 +154,101 @@ function ComplaintTimeline({ complaints }: { complaints: GovPortalComplaint[] })
 }
 
 /**
+ * Links a complaint filed on BBMP by hand (on SmartOne, or through another environment) to an
+ * issue: History then shows it and the tracking job reads its status. Nothing is sent to BBMP.
+ * With issueId the form is for that issue; without, the operator types the issue number too.
+ */
+function LinkComplaintForm({
+  issueId,
+  onLinked,
+  onClose,
+}: {
+  issueId?: number;
+  onLinked: (issueId: number) => void;
+  onClose: () => void;
+}) {
+  const [issueText, setIssueText] = useState("");
+  const [complaint, setComplaint] = useState("");
+  const [linking, setLinking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const targetIssue = issueId ?? (/^\d+$/.test(issueText.trim()) ? Number(issueText.trim()) : null);
+  const complaintOk = /^\d+$/.test(complaint.trim());
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (targetIssue === null || !complaintOk) return;
+    setLinking(true);
+    setError(null);
+    try {
+      const trackingId = await linkComplaint(targetIssue, complaint);
+      toast.success(`Complaint #${trackingId} linked to issue #${targetIssue}`);
+      onLinked(targetIssue);
+      setComplaint("");
+      if (issueId === undefined) setIssueText("");
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLinking(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3"
+    >
+      <p className="mb-2 text-xs text-zinc-400">
+        Link a BBMP complaint that was filed by hand. Nothing is sent to BBMP; its status is tracked
+        like the complaints Ops files.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {issueId === undefined && (
+          <Input
+            value={issueText}
+            onChange={(e) => setIssueText(e.target.value)}
+            placeholder="Issue #"
+            inputMode="numeric"
+            aria-label="Issue number"
+            className="h-8 w-28 border-zinc-700 bg-zinc-950 text-sm text-zinc-200"
+          />
+        )}
+        <Input
+          value={complaint}
+          onChange={(e) => setComplaint(e.target.value)}
+          placeholder="BBMP complaint #"
+          inputMode="numeric"
+          aria-label="BBMP complaint number"
+          autoFocus={issueId !== undefined}
+          className="h-8 w-44 border-zinc-700 bg-zinc-950 text-sm text-zinc-200"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          disabled={linking || targetIssue === null || !complaintOk}
+          className="h-8 bg-zinc-200 text-zinc-900 hover:bg-white"
+        >
+          {linking ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Link2 className="w-3.5 h-3.5 mr-1" />}
+          Link
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onClose}
+          disabled={linking}
+          className="h-8 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+        >
+          Cancel
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-xs text-red-300">Link failed: {error}</p>}
+    </form>
+  );
+}
+
+/**
  * An issue's gov portal complaints, and a way to report it (again): for example when the portal has
  * left a complaint open for months. Only OPEN issues in a locality with a gov portal can be reported.
  */
@@ -176,6 +273,7 @@ function GovPortalSection({
   // The last attempt's error while this page is open: failed attempts are not saved
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   const loadDraft = useCallback(async () => {
     setDraft({ status: "loading" });
@@ -220,7 +318,8 @@ function GovPortalSection({
   };
 
   const canReport = Boolean(metadata) && issue.status === "OPEN";
-  if (complaints.length === 0 && !canReport) return null;
+  // A complaint filed by hand can be linked to any issue in a locality with a gov portal
+  if (complaints.length === 0 && !metadata) return null;
   const latest = complaints[complaints.length - 1];
   const reported = complaints.length === 1 ? "once" : `${complaints.length} times`;
 
@@ -251,7 +350,29 @@ function GovPortalSection({
             {latest ? `Report to ${portalName} again` : `Report to ${portalName}`}
           </Button>
         )}
+        {metadata && !linkOpen && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setLinkOpen(true)}
+            title={`Link a ${portalName} complaint that was filed by hand`}
+            className="h-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+          >
+            <Link2 className="w-3.5 h-3.5 mr-1" />
+            Link complaint
+          </Button>
+        )}
       </div>
+
+      {linkOpen && (
+        <div className="m-3">
+          <LinkComplaintForm
+            issueId={issue.id}
+            onLinked={onIssueChanged}
+            onClose={() => setLinkOpen(false)}
+          />
+        </div>
+      )}
 
       {failure && (
         <p className="mx-3.5 mt-3 rounded-md border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-200">
@@ -415,6 +536,7 @@ export default function HistoryPage() {
   const [actionFilter, setActionFilter] = useState<string | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<string | null>(null);
   const [reportedOnly, setReportedOnly] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [issueCache, setIssueCache] = useState<IssueCache>({});
 
@@ -513,10 +635,27 @@ export default function HistoryPage() {
         <h1 className="text-lg font-semibold text-zinc-200 mr-auto">
           Recently Reviewed ({actions.length})
         </h1>
+        {!linkOpen && (
+          <Button
+            onClick={() => setLinkOpen(true)}
+            variant="outline"
+            size="sm"
+            className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+          >
+            <Link2 className="w-3.5 h-3.5 mr-1" />
+            Link complaint
+          </Button>
+        )}
         <Button onClick={fetchHistory} variant="ghost" size="sm" className="text-zinc-400">
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
+
+      {linkOpen && (
+        <div className="mb-4">
+          <LinkComplaintForm onLinked={refreshIssue} onClose={() => setLinkOpen(false)} />
+        </div>
+      )}
 
       {/* Filters row */}
       <div className="flex flex-wrap items-center gap-4 mb-4">
