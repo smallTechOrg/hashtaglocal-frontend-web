@@ -592,14 +592,11 @@ export default function ReviewCard({
             resetKey={`${issue?.id}-${action.action_id}`}
             title={`Report to ${portalName}?`}
             reportLabel={`Report to ${portalName}`}
-            extraButtons={(closeForm) => (
+            extraButtons={
               <Button
                 size="sm"
                 variant={govPortalDecision === "NO" ? "default" : "outline"}
-                onClick={() => {
-                  onGovPortalDecisionChange("NO");
-                  closeForm();
-                }}
+                onClick={() => onGovPortalDecisionChange("NO")}
                 disabled={reportingGovPortal || govPortalTrackingId !== null}
                 className={
                   govPortalDecision === "NO"
@@ -609,7 +606,7 @@ export default function ReviewCard({
               >
                 Don&apos;t report
               </Button>
-            )}
+            }
           />
         </div>
       )}

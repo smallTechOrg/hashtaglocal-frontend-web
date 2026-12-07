@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Loader2, Pencil, RotateCcw, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles } from "lucide-react";
 import { ReactNode, useEffect, useState } from "react";
 import { GovPortalLocalityMetadata } from "../lib/govPortalMetadata";
 import {
@@ -11,7 +11,10 @@ import {
   GovPortalReportFormValues,
 } from "../lib/types";
 
-/** The report form as the issue and the AI draft fill it; the reviewer may change any of it. */
+/**
+ * The report as the issue and the AI draft fill it. The reviewer can change the portal, category,
+ * sub-category and description; the photo and location are the issue's own and sent as they are.
+ */
 function initialGovForm(
   issue: AdminIssueDetail | null,
   metadata: GovPortalLocalityMetadata | undefined,
@@ -27,6 +30,9 @@ function initialGovForm(
     longitude: issue?.location?.lng?.toString() ?? "",
   };
 }
+
+const fieldClass =
+  "mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-sm text-zinc-200 disabled:opacity-60";
 
 interface GovPortalReportPanelProps {
   issue: AdminIssueDetail | null;
@@ -46,13 +52,14 @@ interface GovPortalReportPanelProps {
   resetKey: string | number;
   title: string;
   reportLabel: string;
-  /** Buttons after Report and Edit (the Review page's Don't report); gets a way to close the form */
-  extraButtons?: (closeForm: () => void) => ReactNode;
+  /** Buttons after Report (the Review page's Don't report, History's Cancel) */
+  extraButtons?: ReactNode;
 }
 
 /**
- * Report an issue to its gov portal: the AI's draft, one click to file it, the form under Edit, and,
- * when the outcome is unknown, a retry for after the operator checked that nothing was filed.
+ * Report an issue to its gov portal: the form, filled by the AI's draft and editable in place, one
+ * click to file it, and, when the outcome is unknown, a retry for after the operator checked that
+ * nothing was filed.
  */
 export default function GovPortalReportPanel({
   issue,
@@ -69,7 +76,6 @@ export default function GovPortalReportPanel({
   reportLabel,
   extraButtons,
 }: GovPortalReportPanelProps) {
-  const [showForm, setShowForm] = useState(false);
   // Only Bengaluru has a gov portal integration today
   const portalName = localityKey === "bengaluru" ? "BBMP" : "gov portal";
   const draft = draftState?.status === "ready" ? draftState.draft.draft : null;
@@ -81,17 +87,11 @@ export default function GovPortalReportPanel({
 
   useEffect(() => {
     setEdited(false);
-    setShowForm(false);
   }, [resetKey]);
 
   useEffect(() => {
     if (!edited) setValues(initialGovForm(issue, metadata, draft));
   }, [issue, metadata, draft, edited]);
-
-  // Open the form when one click cannot report: the draft failed
-  useEffect(() => {
-    if (draftState?.status === "failed") setShowForm(true);
-  }, [draftState?.status]);
 
   const subCategoryOptions = metadata.subcategories[values.category] ?? [];
 
@@ -106,16 +106,27 @@ export default function GovPortalReportPanel({
   };
 
   const ready = Boolean(values.portal && values.category && values.subCategory);
-  const missing = ready ? null : "Pick a category and sub-category under Edit.";
-
   const filed = trackingId !== null;
   // After an unknown outcome a plain retry only gets the same answer: the retry below is the way on
   const canReport = ready && !reporting && !filed && !outcomeUnknown;
+  const loading = draftState?.status === "loading";
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium text-zinc-200">{title}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium text-zinc-200">{title}</p>
+          {!filed && (draft || loading) && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-400">
+              {loading ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              {loading ? "AI drafting…" : edited ? "AI draft, edited" : "AI draft"}
+            </span>
+          )}
+        </div>
         <p className="text-xs text-zinc-500 capitalize">Locality: {localityKey}</p>
       </div>
 
@@ -124,46 +135,86 @@ export default function GovPortalReportPanel({
           Reported to {portalName}. Tracking ID: {trackingId}
         </div>
       ) : (
-        <div className="rounded-md border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-xs space-y-1.5">
-          <div className="flex items-center gap-1.5 text-zinc-500">
-            <Sparkles className="w-3 h-3" />
-            {draftState?.status === "loading" ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                AI is drafting the complaint from the photo&hellip;
-              </span>
-            ) : draftState?.status === "failed" ? (
-              <span className="text-amber-400">
-                AI draft failed: {draftState.message}{" "}
-                {issue && (
-                  <button
-                    type="button"
-                    onClick={() => onRetryDraft(issue.id)}
-                    className="underline hover:text-amber-300"
-                  >
-                    Try again
-                  </button>
-                )}
-              </span>
-            ) : draft ? (
-              <span>{edited ? "AI draft, edited" : "AI draft"}</span>
-            ) : (
-              <span>Waiting for the issue&hellip;</span>
-            )}
-          </div>
-
-          {values.category && (
-            <p className="text-zinc-200">
-              {values.category}
-              {values.subCategory && <span className="text-zinc-400"> &rsaquo; {values.subCategory}</span>}
+        <div className="space-y-2.5">
+          {draftState?.status === "failed" && (
+            <p className="text-xs text-amber-400">
+              AI draft failed: {draftState.message}{" "}
+              {issue && (
+                <button
+                  type="button"
+                  onClick={() => onRetryDraft(issue.id)}
+                  className="underline hover:text-amber-300"
+                >
+                  Try again
+                </button>
+              )}
             </p>
           )}
 
-          {values.description ? (
-            <p className="text-zinc-300">&ldquo;{values.description}&rdquo;</p>
-          ) : (
-            draft && <p className="text-zinc-500">No description</p>
-          )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label className="text-xs text-zinc-400">
+              Portal
+              <select
+                value={values.portal}
+                onChange={(e) => handleChange("portal", e.target.value)}
+                disabled={reporting}
+                className={fieldClass}
+              >
+                {metadata.portals.map((portal) => (
+                  <option key={portal} value={portal}>
+                    {portal}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs text-zinc-400">
+              Category
+              <select
+                value={values.category}
+                onChange={(e) => handleChange("category", e.target.value)}
+                disabled={reporting}
+                title={values.category}
+                className={fieldClass}
+              >
+                <option value="">Choose&hellip;</option>
+                {metadata.categories.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-xs text-zinc-400">
+              Sub-category
+              <select
+                value={values.subCategory}
+                onChange={(e) => handleChange("subCategory", e.target.value)}
+                disabled={reporting}
+                title={values.subCategory}
+                className={fieldClass}
+              >
+                <option value="">Choose&hellip;</option>
+                {subCategoryOptions.map((subCategory) => (
+                  <option key={subCategory} value={subCategory}>
+                    {subCategory}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="block text-xs text-zinc-400">
+            Description (the portal takes letters and spaces only; anything else is removed)
+            <textarea
+              value={values.description}
+              onChange={(e) => handleChange("description", e.target.value)}
+              disabled={reporting}
+              rows={3}
+              className={fieldClass}
+            />
+          </label>
         </div>
       )}
 
@@ -216,112 +267,14 @@ export default function GovPortalReportPanel({
             </>
           )}
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setShowForm((open) => !open)}
-          disabled={filed}
-          className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-        >
-          <Pencil className="w-4 h-4 mr-1" />
-          {showForm ? "Hide edit" : "Edit"}
-        </Button>
-        {extraButtons?.(() => setShowForm(false))}
+        {extraButtons}
       </div>
 
-      {!filed && missing && draft && <p className="text-xs text-amber-400">{missing}</p>}
+      {!filed && !ready && !loading && (
+        <p className="text-xs text-amber-400">Pick a category and sub-category to report.</p>
+      )}
       {reporting && (
         <p className="text-xs text-zinc-500">Filing on the portal takes about a minute (up to 300 seconds).</p>
-      )}
-
-      {showForm && !filed && (
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="text-xs text-zinc-400">
-              Portal
-              <select
-                value={values.portal}
-                onChange={(e) => handleChange("portal", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              >
-                {metadata.portals.map((portal) => (
-                  <option key={portal} value={portal}>
-                    {portal}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-xs text-zinc-400">
-              Category
-              <select
-                value={values.category}
-                onChange={(e) => handleChange("category", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              >
-                <option value="">Choose&hellip;</option>
-                {metadata.categories.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-xs text-zinc-400">
-              Sub-category
-              <select
-                value={values.subCategory}
-                onChange={(e) => handleChange("subCategory", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              >
-                <option value="">Choose&hellip;</option>
-                {subCategoryOptions.map((subCategory) => (
-                  <option key={subCategory} value={subCategory}>
-                    {subCategory}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <label className="block text-xs text-zinc-400">
-            Description (the portal takes letters and spaces only; anything else is removed)
-            <textarea
-              value={values.description}
-              onChange={(e) => handleChange("description", e.target.value)}
-              rows={3}
-              className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-            />
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="text-xs text-zinc-400 sm:col-span-3">
-              Media URL
-              <input
-                value={values.mediaUrl}
-                onChange={(e) => handleChange("mediaUrl", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              />
-            </label>
-            <label className="text-xs text-zinc-400">
-              Latitude
-              <input
-                value={values.latitude}
-                onChange={(e) => handleChange("latitude", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              />
-            </label>
-            <label className="text-xs text-zinc-400">
-              Longitude
-              <input
-                value={values.longitude}
-                onChange={(e) => handleChange("longitude", e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              />
-            </label>
-          </div>
-        </div>
       )}
     </div>
   );
