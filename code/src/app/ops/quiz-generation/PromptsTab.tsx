@@ -341,6 +341,10 @@ function TopicBank({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const uses = p.prompt_text.includes("{topicBank}");
+  const topicList = p.topics
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
 
   async function save(topics: string[]) {
     setSaving(true);
@@ -352,7 +356,7 @@ function TopicBank({
           body: JSON.stringify({
             name: p.name,
             prompt_text: p.prompt_text,
-            topics,
+            topics: topics.join(", "),
           }),
         }),
       );
@@ -370,14 +374,14 @@ function TopicBank({
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean);
-    const known = new Set(p.topics.map((t) => t.toLowerCase()));
+    const known = new Set(topicList.map((t) => t.toLowerCase()));
     const fresh = incoming.filter(
       (t, i) =>
         !known.has(t.toLowerCase()) &&
         incoming.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i,
     );
     setDraft("");
-    if (fresh.length > 0) await save([...p.topics, ...fresh]);
+    if (fresh.length > 0) await save([...topicList, ...fresh]);
   }
 
   return (
@@ -395,12 +399,12 @@ function TopicBank({
       {uses ? (
         <div className="px-4 py-3.5 grid gap-3">
           <div className="flex flex-wrap gap-2">
-            {p.topics.length === 0 && (
+            {topicList.length === 0 && (
               <span className="text-sm text-zinc-500">
                 No topics yet, so the default topics are used.
               </span>
             )}
-            {p.topics.map((t) => (
+            {topicList.map((t) => (
               <span
                 key={t}
                 className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-sm text-zinc-200"
@@ -410,7 +414,7 @@ function TopicBank({
                   type="button"
                   aria-label={`Remove ${t}`}
                   disabled={saving}
-                  onClick={() => save(p.topics.filter((x) => x !== t))}
+                  onClick={() => save(topicList.filter((x) => x !== t))}
                   className="text-zinc-500 hover:text-red-400 disabled:opacity-40"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -715,9 +719,7 @@ function EditDialog({
   onSaved: () => Promise<void>;
 }) {
   const [name, setName] = useState(prompt?.name ?? "");
-  const [topicsText, setTopicsText] = useState(
-    (prompt?.topics ?? []).join(", "),
-  );
+  const [topicsText, setTopicsText] = useState(prompt?.topics ?? "");
   const [text, setText] = useState(
     prompt?.prompt_text ?? generators[0]?.prompt_text ?? "",
   );
@@ -743,10 +745,7 @@ function EditDialog({
             body: JSON.stringify({
               name: name.trim(),
               prompt_text: text,
-              topics: topicsText
-                .split(",")
-                .map((t) => t.trim())
-                .filter(Boolean),
+              topics: topicsText,
             }),
           },
         ),

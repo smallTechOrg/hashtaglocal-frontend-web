@@ -29,7 +29,7 @@ export interface QuizPrompt {
   /** Generators: in the rotation. Evaluator: the version in use. */
   active: boolean;
   /** Topic bank used when the prompt contains {topicBank}. */
-  topics: string[];
+  topics: string;
   /** Only for generators. */
   stats: QuizPromptStats | null;
 }
