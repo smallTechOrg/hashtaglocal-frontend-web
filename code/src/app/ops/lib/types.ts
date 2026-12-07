@@ -124,9 +124,6 @@ export interface GovPortalReportFormValues {
   mediaUrl: string;
   latitude: string;
   longitude: string;
-  /** Blank (with password) to use the BBMP login stored on the server. */
-  username: string;
-  password: string;
 }
 
 export type GovPortalDecision = "YES" | "NO";
@@ -148,32 +145,34 @@ export interface ReportComplaintPayload {
       /** After an unknown outcome the operator checked: nothing was filed, so file it again. */
       force?: boolean;
     };
-    /** Omitted to use the BBMP login stored on the server. */
-    auth?: {
-      username: string;
-      password: string;
-    };
   };
 }
 
-/** GET /admin/portal/report_issue/draft: the AI's draft of a BBMP complaint for one issue. */
+/** The SmartOne BLR (BBMP) complaint form as the AI filled it; the pick is on the portal's list. */
 export interface BbmpReportDraft {
-  /** null when the AI could not pick one (see ai_error) */
-  category: string | null;
-  sub_category: string | null;
+  category: string;
+  sub_category: string;
   /** Letters and spaces only, as the portal accepts it; null when there is none. */
   description: string | null;
-  description_source: "ISSUE" | "AI" | null;
-  generated_by: string | null;
-  ai_error: string | null;
-  /** True when a BBMP login is stored on the server, so the reviewer needs none. */
-  login_configured: boolean;
 }
+
+/** The portals the Ops page can show a draft for; the backend names the issue's portal. */
+export const DRAFT_PORTALS = ["SMARTONEBLR"] as const;
+
+/**
+ * GET /admin/portal/report_issue/draft: `portal` says how to read `draft`, since each portal has its
+ * own form. A failed draft (AI off or failed, or its pick is not on the portal's list) is an error
+ * response instead.
+ */
+export type PortalReportDraft = {
+  portal: "SMARTONEBLR";
+  draft: BbmpReportDraft;
+};
 
 /** The draft for one issue on the Review page, while it loads and after. */
 export type BbmpDraftState =
   | { status: "loading" }
-  | { status: "ready"; draft: BbmpReportDraft }
+  | { status: "ready"; draft: PortalReportDraft }
   | { status: "failed"; message: string };
 
 export interface ReportComplaintResponse {

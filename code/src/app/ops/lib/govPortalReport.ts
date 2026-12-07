@@ -1,8 +1,9 @@
 import { adminFetch } from "./api";
 import { ADMIN_API } from "./constants";
 import {
-  BbmpReportDraft,
+  DRAFT_PORTALS,
   GovPortalReportFormValues,
+  PortalReportDraft,
   ReportComplaintPayload,
   ReportComplaintResponse,
 } from "./types";
@@ -32,8 +33,7 @@ export function reportPayload(
   values: GovPortalReportFormValues,
   options: ReportOptions = {},
 ): ReportComplaintPayload {
-  // No login typed: the backend uses the BBMP login stored on the server
-  const username = values.username.trim();
+  // No auth: the backend files with the portal login stored on the server
   return {
     source: "GOV_ISSUE_PORTAL",
     context: {
@@ -50,7 +50,6 @@ export function reportPayload(
         },
         ...(options.force ? { force: true } : {}),
       },
-      ...(username || values.password ? { auth: { username, password: values.password } } : {}),
     },
   };
 }
@@ -110,13 +109,20 @@ export async function reportComplaint(
   }
 }
 
-/** GET the AI's draft of the complaint (category, sub-category, description); files nothing. */
-export async function fetchReportDraft(issueId: number): Promise<BbmpReportDraft> {
+/**
+ * GET the AI's draft of the complaint; files nothing. Throws the backend's message when the draft
+ * fails (AI off or failed, or its pick is not on the portal's list), and for a portal this page cannot show yet (added to the backend first).
+ */
+export async function fetchReportDraft(issueId: number): Promise<PortalReportDraft> {
   const res = await adminFetch(ADMIN_API.reportDraft(issueId));
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || String(res.status));
+    const { message } = readError(await res.text());
+    throw new Error(message || String(res.status));
   }
   const json = await res.json();
-  return json.data as BbmpReportDraft;
+  const portal = json.data?.portal;
+  if (!(DRAFT_PORTALS as readonly string[]).includes(portal)) {
+    throw new Error(`The draft is for the portal ${portal}, which this Ops page cannot show yet`);
+  }
+  return json.data as PortalReportDraft;
 }

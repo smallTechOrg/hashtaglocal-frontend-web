@@ -25,8 +25,6 @@ function initialGovForm(
     mediaUrl: issue?.media_urls?.[0]?.url ?? "",
     latitude: issue?.location?.lat?.toString() ?? "",
     longitude: issue?.location?.lng?.toString() ?? "",
-    username: "",
-    password: "",
   };
 }
 
@@ -74,7 +72,7 @@ export default function GovPortalReportPanel({
   const [showForm, setShowForm] = useState(false);
   // Only Bengaluru has a gov portal integration today
   const portalName = localityKey === "bengaluru" ? "BBMP" : "gov portal";
-  const draft = draftState?.status === "ready" ? draftState.draft : null;
+  const draft = draftState?.status === "ready" ? draftState.draft.draft : null;
   const [values, setValues] = useState<GovPortalReportFormValues>(() =>
     initialGovForm(issue, metadata, draft),
   );
@@ -90,15 +88,10 @@ export default function GovPortalReportPanel({
     if (!edited) setValues(initialGovForm(issue, metadata, draft));
   }, [issue, metadata, draft, edited]);
 
-  // Open the form when one click cannot report: no draft, no category picked, or no stored login
+  // Open the form when one click cannot report: the draft failed
   useEffect(() => {
-    if (
-      draftState?.status === "failed" ||
-      (draft && (!draft.category || !draft.sub_category || !draft.login_configured))
-    ) {
-      setShowForm(true);
-    }
-  }, [draftState?.status, draft]);
+    if (draftState?.status === "failed") setShowForm(true);
+  }, [draftState?.status]);
 
   const subCategoryOptions = metadata.subcategories[values.category] ?? [];
 
@@ -112,23 +105,8 @@ export default function GovPortalReportPanel({
     );
   };
 
-  const typedUsername = values.username.trim() !== "";
-  const typedPassword = values.password !== "";
-  const halfLogin = typedUsername !== typedPassword;
-  // Without a stored login (the draft says so) the reviewer must type one
-  const needsLogin = draft !== null && !draft.login_configured && !typedUsername;
-  const ready =
-    Boolean(values.portal && values.category && values.subCategory) && !halfLogin && !needsLogin;
-  const missing =
-    !values.category || !values.subCategory
-      ? "Pick a category and sub-category under Edit."
-      : halfLogin
-        ? draft && !draft.login_configured
-          ? `Enter both the ${portalName} username and password.`
-          : `Enter both the ${portalName} username and password, or neither to use the saved login.`
-        : needsLogin
-          ? `No ${portalName} login is saved on the server: enter one under Edit.`
-          : null;
+  const ready = Boolean(values.portal && values.category && values.subCategory);
+  const missing = ready ? null : "Pick a category and sub-category under Edit.";
 
   const filed = trackingId !== null;
   // After an unknown outcome a plain retry only gets the same answer: the retry below is the way on
@@ -168,34 +146,21 @@ export default function GovPortalReportPanel({
                 )}
               </span>
             ) : draft ? (
-              <span>
-                {edited ? "AI draft, edited" : "AI draft"}
-                {draft.generated_by && <span className="text-zinc-600"> &middot; {draft.generated_by}</span>}
-              </span>
+              <span>{edited ? "AI draft, edited" : "AI draft"}</span>
             ) : (
               <span>Waiting for the issue&hellip;</span>
             )}
           </div>
 
-          {values.category ? (
+          {values.category && (
             <p className="text-zinc-200">
               {values.category}
               {values.subCategory && <span className="text-zinc-400"> &rsaquo; {values.subCategory}</span>}
             </p>
-          ) : (
-            draft?.ai_error && <p className="text-amber-400">{draft.ai_error}</p>
           )}
 
           {values.description ? (
-            <p className="text-zinc-300">
-              &ldquo;{values.description}&rdquo;
-              {!edited && draft?.description_source && (
-                <span className="text-zinc-600">
-                  {" "}
-                  &middot; {draft.description_source === "AI" ? "written by AI" : "reporter's words"}
-                </span>
-              )}
-            </p>
+            <p className="text-zinc-300">&ldquo;{values.description}&rdquo;</p>
           ) : (
             draft && <p className="text-zinc-500">No description</p>
           )}
@@ -356,35 +321,6 @@ export default function GovPortalReportPanel({
               />
             </label>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="text-xs text-zinc-400">
-              {portalName} username
-              <input
-                value={values.username}
-                onChange={(e) => handleChange("username", e.target.value)}
-                placeholder={draft && !draft.login_configured ? "Required" : "Saved login"}
-                autoComplete="off"
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              />
-            </label>
-            <label className="text-xs text-zinc-400">
-              {portalName} password
-              <input
-                type="password"
-                value={values.password}
-                onChange={(e) => handleChange("password", e.target.value)}
-                placeholder={draft && !draft.login_configured ? "Required" : "Saved login"}
-                autoComplete="new-password"
-                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-200"
-              />
-            </label>
-          </div>
-          <p className="text-[11px] text-zinc-500">
-            {draft && !draft.login_configured
-              ? `No ${portalName} login is saved on the server, so enter the #local account's login.`
-              : "Leave the login blank to use the #local account saved on the server."}
-          </p>
         </div>
       )}
     </div>
