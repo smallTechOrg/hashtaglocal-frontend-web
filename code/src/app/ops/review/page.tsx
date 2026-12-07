@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import {
@@ -9,9 +9,9 @@ import {
   UserSummary,
   GovPortalReportFormValues,
   GovPortalDecision,
-  ReportComplaintPayload,
-  ReportComplaintResponse,
+  BbmpDraftState,
 } from "../lib/types";
+import { fetchReportDraft, reportComplaint } from "../lib/govPortalReport";
 import ReviewCard from "../components/ReviewCard";
 import { Loader2, PartyPopper, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,8 @@ export default function ReviewPage() {
   const [govPortalTrackingId, setGovPortalTrackingId] = useState<number | null>(
     null,
   );
+  // The backend's message when the last report may have filed (409 OUTCOME_UNKNOWN)
+  const [govPortalOutcomeUnknown, setGovPortalOutcomeUnknown] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   // Cache of fetched issue details keyed by issueId
@@ -41,6 +43,10 @@ export default function ReviewPage() {
   const [userSummaryCache, setUserSummaryCache] = useState<
     Record<number, UserSummary>
   >({});
+
+  // AI drafts of the BBMP complaint keyed by issueId, and the issues already asked for
+  const [draftCache, setDraftCache] = useState<Record<number, BbmpDraftState>>({});
+  const draftsRequested = useRef<Set<number>>(new Set());
 
   const currentAction = actions[currentIndex] ?? null;
 
@@ -156,6 +162,44 @@ export default function ReviewPage() {
     }
   }, [currentIndex, actions, issueCache, userSummaryCache]);
 
+  // Ask the backend (AI) to draft the BBMP complaint for an issue, once per issue
+  const loadDraft = useCallback(async (issueId: number) => {
+    if (draftsRequested.current.has(issueId)) return;
+    draftsRequested.current.add(issueId);
+    setDraftCache((prev) => ({ ...prev, [issueId]: { status: "loading" } }));
+    try {
+      const draft = await fetchReportDraft(issueId);
+      setDraftCache((prev) => ({ ...prev, [issueId]: { status: "ready", draft } }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setDraftCache((prev) => ({ ...prev, [issueId]: { status: "failed", message } }));
+    }
+  }, []);
+
+  const retryDraft = useCallback(
+    (issueId: number) => {
+      draftsRequested.current.delete(issueId);
+      loadDraft(issueId);
+    },
+    [loadDraft],
+  );
+
+  // Draft the complaint for the current issue, and for the next one ahead of time, when they are
+  // in a locality with a gov portal (Bengaluru)
+  useEffect(() => {
+    for (const action of [actions[currentIndex], actions[currentIndex + 1]]) {
+      const issue = action ? issueCache[action.issue_id] : undefined;
+      // An issue already reported needs no draft: it is reported again from History, not here
+      if (
+        issue &&
+        !issue.gov_portal_data?.length &&
+        getGovPortalMetadataForHashtags(issue.location?.locality?.hashtags).metadata
+      ) {
+        loadDraft(issue.id);
+      }
+    }
+  }, [actions, currentIndex, issueCache, loadDraft]);
+
   // Navigate without acting
   const handlePrev = useCallback(() => {
     setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -171,7 +215,9 @@ export default function ReviewPage() {
     : null;
   const { localityKey: govPortalLocalityKey, metadata: govPortalMetadata } =
     getGovPortalMetadataForHashtags(currentIssue?.location?.locality?.hashtags);
-  const requiresGovPortalDecision = Boolean(govPortalMetadata);
+  // An issue that already has complaints needs no decision: reporting it again is done from History
+  const requiresGovPortalDecision =
+    Boolean(govPortalMetadata) && !currentIssue?.gov_portal_data?.length;
   const canModerateCurrentAction =
     !requiresGovPortalDecision ||
     govPortalDecision === "NO" ||
@@ -180,79 +226,37 @@ export default function ReviewPage() {
   useEffect(() => {
     setGovPortalDecision(null);
     setGovPortalTrackingId(null);
+    setGovPortalOutcomeUnknown(null);
   }, [currentAction?.action_id]);
 
   const handleReportGovPortal = useCallback(
-    async (values: GovPortalReportFormValues) => {
+    async (values: GovPortalReportFormValues, force: boolean) => {
       if (!currentIssue) {
         toast.error("Issue details are not loaded yet");
         return;
       }
 
-      const payload: ReportComplaintPayload = {
-        source: values.source,
-        context: {
-          portal: values.portal,
-          action: {
-            type: values.type,
-            data: {
-              category: values.category,
-              sub_category: values.subCategory,
-              description: values.description,
-              media_url: values.mediaUrl,
-              latitude: values.latitude,
-              longitude: values.longitude,
-            },
-          },
-          auth: {
-            username: values.username,
-            password: values.password,
-          },
-        },
-      };
-
       setReportingGovPortal(true);
       setGovPortalTrackingId(null);
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 300000);
       try {
-        const res = await adminFetch(ADMIN_API.reportComplaint(currentIssue.id), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          signal: controller.signal,
-          body: JSON.stringify(payload),
+        const outcome = await reportComplaint(currentIssue.id, values, { force });
+        if (outcome.ok) {
+          setGovPortalOutcomeUnknown(null);
+          setGovPortalTrackingId(outcome.trackingId);
+          toast.success(`Issue #${currentIssue.id} reported. Tracking ID: ${outcome.trackingId}`, {
+            duration: 2000,
+          });
+          return;
+        }
+        if (outcome.kind === "outcome_unknown") {
+          setGovPortalOutcomeUnknown(outcome.message);
+          toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
+          return;
+        }
+        toast.error(`Report failed: ${outcome.message}`, {
+          duration: outcome.kind === "error" ? 4000 : 6000,
         });
-
-        if (!res.ok) {
-          const text = await res.text();
-          toast.error(`Report failed: ${text || res.status}`);
-          return;
-        }
-
-        const json = (await res.json()) as ReportComplaintResponse;
-        const trackingId = json.data?.tracking_id;
-        if (typeof trackingId !== "number") {
-          toast.error("Report succeeded but tracking ID was missing");
-          return;
-        }
-
-        setGovPortalTrackingId(trackingId);
-        toast.success(`Issue #${currentIssue.id} reported. Tracking ID: ${trackingId}`, {
-          duration: 2000,
-        });
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          toast.error(
-            "Gov portal request timed out after 300 seconds. Check on the gov portal and retry if needed.",
-            { duration: 5000 },
-          );
-          return;
-        }
-        toast.error(`Report failed: ${err}`);
       } finally {
-        window.clearTimeout(timeoutId);
         setReportingGovPortal(false);
       }
     },
@@ -264,8 +268,8 @@ export default function ReviewPage() {
       if (!canModerateCurrentAction) {
         toast.error(
           requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Submit the gov portal report and wait for a tracking ID before approving."
-            : "Choose Yes or No for gov portal reporting before approving.",
+            ? "Wait for the gov portal tracking ID, or choose Don't report, before approving."
+            : "Report to the gov portal or choose Don't report before approving.",
         );
         return;
       }
@@ -305,8 +309,8 @@ export default function ReviewPage() {
       if (!canModerateCurrentAction) {
         toast.error(
           requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Submit the gov portal report and wait for a tracking ID before rejecting."
-            : "Choose Yes or No for gov portal reporting before rejecting.",
+            ? "Wait for the gov portal tracking ID, or choose Don't report, before rejecting."
+            : "Report to the gov portal or choose Don't report before rejecting.",
         );
         return;
       }
@@ -422,6 +426,9 @@ export default function ReviewPage() {
         govPortalMetadata={govPortalMetadata}
         govPortalDecision={govPortalDecision}
         govPortalTrackingId={govPortalTrackingId}
+        govPortalOutcomeUnknown={govPortalOutcomeUnknown}
+        govPortalDraft={currentIssue ? draftCache[currentIssue.id] : undefined}
+        onRetryGovPortalDraft={retryDraft}
         onGovPortalDecisionChange={setGovPortalDecision}
         canModerateAction={canModerateCurrentAction}
         processing={processing}

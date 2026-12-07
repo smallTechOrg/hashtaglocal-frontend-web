@@ -44,6 +44,10 @@ export const ADMIN_API = {
   reportComplaint: (issueId: number) =>
     `${BASE_URL}/api/v1/portal/REPORT_ISSUE?issue_id=${encodeURIComponent(String(issueId))}`,
 
+  /** AI draft of the BBMP complaint for an issue (category, sub-category, description); files nothing */
+  reportDraft: (issueId: number) =>
+    `${BASE_URL}/admin/portal/report_issue/draft?issue_id=${encodeURIComponent(String(issueId))}`,
+
   // ---- Event approval ----
 
   /** List scraped events awaiting admin review (geocoded only) */
