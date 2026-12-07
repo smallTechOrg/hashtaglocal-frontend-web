@@ -3,7 +3,16 @@
 import { useEffect, useState, useCallback } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
-import { ReviewedAction, AdminIssueDetail } from "../lib/types";
+import {
+  ReviewedAction,
+  AdminIssueDetail,
+  BbmpDraftState,
+  GovPortalComplaint,
+  GovPortalReportFormValues,
+} from "../lib/types";
+import { getGovPortalMetadataForHashtags } from "../lib/govPortalMetadata";
+import { fetchReportDraft, reportComplaint } from "../lib/govPortalReport";
+import GovPortalReportPanel from "../components/GovPortalReportPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +28,8 @@ import {
   MapPin,
   AlertCircle,
   ImageIcon,
+  Landmark,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,7 +64,169 @@ function formatTime(dateStr: string | null) {
 
 type IssueCache = Record<number, AdminIssueDetail | "loading" | "error">;
 
-function IssueDetailPanel({ issue }: { issue: AdminIssueDetail }) {
+/** The complaints filed for an issue on the gov portal, as the daily tracking last saw them. */
+function ComplaintList({ complaints }: { complaints: GovPortalComplaint[] }) {
+  return (
+    <ul className="space-y-1">
+      {complaints.map((c) => (
+        <li
+          key={c.tracking_id}
+          className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-zinc-950/60 px-2.5 py-1.5 text-xs"
+        >
+          <span className="font-mono text-zinc-200">{c.tracking_id}</span>
+          <Badge
+            className={`text-[10px] px-1.5 py-0 ${
+              c.status === "OPEN"
+                ? "bg-amber-900 text-amber-300 border border-amber-700"
+                : "bg-zinc-700 text-zinc-300 border border-zinc-600"
+            }`}
+          >
+            {c.status}
+          </Badge>
+          <span className="text-zinc-500">filed {formatTime(c.created_at)}</span>
+          {c.meta_data?.staff_name && <span className="text-zinc-400">{c.meta_data.staff_name}</span>}
+          {c.meta_data?.remarks && <span className="text-zinc-500 italic">{c.meta_data.remarks}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * An issue's gov portal complaints, and a way to report it (again): for example when the portal has
+ * left a complaint open for months. Only OPEN issues in a locality with a gov portal can be reported.
+ */
+function GovPortalSection({
+  issue,
+  onIssueChanged,
+}: {
+  issue: AdminIssueDetail;
+  onIssueChanged: (issueId: number) => void;
+}) {
+  const { localityKey, metadata } = getGovPortalMetadataForHashtags(
+    issue.location?.locality?.hashtags,
+  );
+  const complaints = issue.gov_portal_data ?? [];
+  const portalName = localityKey === "bengaluru" ? "BBMP" : "gov portal";
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<BbmpDraftState | undefined>(undefined);
+  const [reporting, setReporting] = useState(false);
+  const [trackingId, setTrackingId] = useState<number | null>(null);
+  const [outcomeUnknown, setOutcomeUnknown] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const loadDraft = useCallback(async () => {
+    setDraft({ status: "loading" });
+    try {
+      setDraft({ status: "ready", draft: await fetchReportDraft(issue.id) });
+    } catch (err) {
+      setDraft({ status: "failed", message: err instanceof Error ? err.message : String(err) });
+    }
+  }, [issue.id]);
+
+  const start = () => {
+    setOpen(true);
+    setTrackingId(null);
+    setOutcomeUnknown(null);
+    setAttempt((n) => n + 1);
+    if (!draft || draft.status === "failed") loadDraft();
+  };
+
+  const report = async (values: GovPortalReportFormValues, force: boolean) => {
+    setReporting(true);
+    try {
+      const outcome = await reportComplaint(issue.id, values, { force });
+      if (outcome.ok) {
+        setOutcomeUnknown(null);
+        setTrackingId(outcome.trackingId);
+        toast.success(`Issue #${issue.id} reported. Tracking ID: ${outcome.trackingId}`);
+        onIssueChanged(issue.id);
+        return;
+      }
+      if (outcome.kind === "outcome_unknown") {
+        setOutcomeUnknown(outcome.message);
+        toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
+        return;
+      }
+      toast.error(`Report failed: ${outcome.message}`, { duration: 6000 });
+    } finally {
+      setReporting(false);
+    }
+  };
+
+  const canReport = Boolean(metadata) && issue.status === "OPEN";
+  if (complaints.length === 0 && !canReport) return null;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-zinc-800 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+          <Landmark className="w-3.5 h-3.5" />
+          {complaints.length === 0
+            ? `Not reported to ${portalName}`
+            : `${portalName} complaints (${complaints.length})`}
+        </p>
+        {canReport && !open && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={start}
+            className="h-7 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+          >
+            <Send className="w-3.5 h-3.5 mr-1" />
+            {complaints.length === 0 ? `Report to ${portalName}` : `Report to ${portalName} again`}
+          </Button>
+        )}
+      </div>
+
+      {complaints.length > 0 && <ComplaintList complaints={complaints} />}
+
+      {open && metadata && (
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-3">
+          {complaints.length > 0 && trackingId === null && (
+            <p className="mb-2 text-xs text-amber-400">
+              This files another complaint for this issue on {portalName}, next to the{" "}
+              {complaints.length === 1 ? "one" : complaints.length} above.
+            </p>
+          )}
+          <GovPortalReportPanel
+            issue={issue}
+            metadata={metadata}
+            localityKey={localityKey}
+            draft={draft}
+            onRetryDraft={() => loadDraft()}
+            onReport={report}
+            reporting={reporting}
+            trackingId={trackingId}
+            outcomeUnknown={outcomeUnknown}
+            resetKey={`${issue.id}-${attempt}`}
+            title={complaints.length > 0 ? `Report to ${portalName} again` : `Report to ${portalName}`}
+            reportLabel={complaints.length > 0 ? "Report again" : `Report to ${portalName}`}
+            extraButtons={
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={reporting}
+                className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+              >
+                {trackingId !== null ? "Close" : "Cancel"}
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IssueDetailPanel({
+  issue,
+  onIssueChanged,
+}: {
+  issue: AdminIssueDetail;
+  onIssueChanged: (issueId: number) => void;
+}) {
   const [selectedPhoto, setSelectedPhoto] = useState(0);
   const photos = issue.media_urls ?? [];
 
@@ -150,6 +323,8 @@ function IssueDetailPanel({ issue }: { issue: AdminIssueDetail }) {
           </Badge>
         )}
       </div>
+
+      <GovPortalSection issue={issue} onIssueChanged={onIssueChanged} />
     </div>
   );
 }
@@ -201,6 +376,19 @@ export default function HistoryPage() {
       setIssueCache((prev) => ({ ...prev, [issueId]: "error" }));
     }
   }, [expandedId, issueCache]);
+
+  // Reload one issue in place (after a report), keeping what is shown until the new copy arrives
+  const refreshIssue = useCallback(async (issueId: number) => {
+    try {
+      const res = await adminFetch(ADMIN_API.issue(issueId));
+      if (!res.ok) return;
+      const json = await res.json();
+      const issue = json.data?.issue ?? json.data ?? json;
+      setIssueCache((prev) => ({ ...prev, [issueId]: issue }));
+    } catch {
+      // keep the copy shown
+    }
+  }, []);
 
   const filtered = actions.filter((a) => {
     if (actionFilter && a.action !== actionFilter) return false;
@@ -381,7 +569,7 @@ export default function HistoryPage() {
                       </div>
                     )}
                     {cachedIssue && cachedIssue !== "loading" && cachedIssue !== "error" && (
-                      <IssueDetailPanel issue={cachedIssue} />
+                      <IssueDetailPanel issue={cachedIssue} onIssueChanged={refreshIssue} />
                     )}
                   </div>
                 )}

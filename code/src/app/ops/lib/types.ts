@@ -84,6 +84,24 @@ export interface AdminIssueDetail {
     upvote: boolean;
     is_owner: boolean;
   };
+  /** Complaints filed on government portals for this issue, oldest first. */
+  gov_portal_data?: GovPortalComplaint[];
+}
+
+/** One complaint filed for an issue on a government portal (BBMP: SmartOne BLR). */
+export interface GovPortalComplaint {
+  tracking_id: string;
+  /** As the portal last reported it: OPEN or CLOSED */
+  status: string;
+  portal_name: string;
+  portal_track_link?: string | null;
+  meta_data?: {
+    remarks?: string | null;
+    staff_name?: string | null;
+    mobile_number?: string | null;
+  } | null;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 /** User issue statistics from admin/user/{id}/summary */
@@ -99,8 +117,6 @@ export interface UserSummary {
 }
 
 export interface GovPortalReportFormValues {
-  source: "GOV_ISSUE_PORTAL";
-  type: "REPORT_ISSUE";
   portal: string;
   category: string;
   subCategory: string;
@@ -108,14 +124,12 @@ export interface GovPortalReportFormValues {
   mediaUrl: string;
   latitude: string;
   longitude: string;
-  username: string;
-  password: string;
 }
 
 export type GovPortalDecision = "YES" | "NO";
 
 export interface ReportComplaintPayload {
-  source: "GOV_ISSUE_PORTAL" | "GOV_ISSUE_PORTAL";
+  source: "GOV_ISSUE_PORTAL";
   context: {
     portal: string;
     action: {
@@ -128,13 +142,38 @@ export interface ReportComplaintPayload {
         latitude: string;
         longitude: string;
       };
-    };
-    auth: {
-      username: string;
-      password: string;
+      /** After an unknown outcome the operator checked: nothing was filed, so file it again. */
+      force?: boolean;
     };
   };
 }
+
+/** The SmartOne BLR (BBMP) complaint form as the AI filled it; the pick is on the portal's list. */
+export interface BbmpReportDraft {
+  category: string;
+  sub_category: string;
+  /** Letters and spaces only, as the portal accepts it; null when there is none. */
+  description: string | null;
+}
+
+/** The portals the Ops page can show a draft for; the backend names the issue's portal. */
+export const DRAFT_PORTALS = ["SMARTONEBLR"] as const;
+
+/**
+ * GET /admin/portal/report_issue/draft: `portal` says how to read `draft`, since each portal has its
+ * own form. A failed draft (AI off or failed, or its pick is not on the portal's list) is an error
+ * response instead.
+ */
+export type PortalReportDraft = {
+  portal: "SMARTONEBLR";
+  draft: BbmpReportDraft;
+};
+
+/** The draft for one issue on the Review page, while it loads and after. */
+export type BbmpDraftState =
+  | { status: "loading" }
+  | { status: "ready"; draft: PortalReportDraft }
+  | { status: "failed"; message: string };
 
 export interface ReportComplaintResponse {
   data?: {
