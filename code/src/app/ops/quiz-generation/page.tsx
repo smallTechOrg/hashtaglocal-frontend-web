@@ -511,8 +511,7 @@ function RejectDialog({
   const [note, setNote] = useState("");
   const subReasons = REJECT_SUB_REASONS.filter((r) => r.reason === reason);
 
-  const needsNote = reason === "OTHER";
-  const canSubmit = reason !== "" && (!needsNote || note.trim() !== "");
+  const canSubmit = reason !== "";
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -563,7 +562,7 @@ function RejectDialog({
 
         <label className="text-sm font-semibold text-zinc-200 block mb-1" htmlFor="reject-note">
           Note{" "}
-          <span className="font-normal text-zinc-400">{needsNote ? "(required for Other)" : "(optional)"}</span>
+          <span className="font-normal text-zinc-400">(optional)</span>
         </label>
         <textarea
           id="reject-note"
