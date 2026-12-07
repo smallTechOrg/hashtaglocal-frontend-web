@@ -9,9 +9,7 @@ export type QuizRejectReason =
   | "NOT_LOCAL"
   | "LOW_QUALITY"
   | "DUPLICATE"
-  | "OTHER"
-  | "NOT_RELEVANT"
-  | "GUESSABLE";
+  | "OTHER";
 
 // Must match the backend enum QuizRejectSubReason.
 export type QuizRejectSubReason =
@@ -46,8 +44,6 @@ export const REJECT_REASONS: { value: QuizRejectReason; label: string }[] = [
   { value: "LOW_QUALITY", label: "Low quality" },
   { value: "DUPLICATE", label: "Duplicate" },
   { value: "OTHER", label: "Other" },
-  { value: "NOT_RELEVANT", label: "Not relevant" },
-  { value: "GUESSABLE", label: "Guessable" },
 ];
 
 /** A generated quiz in review (AdminQuizData on the backend). */

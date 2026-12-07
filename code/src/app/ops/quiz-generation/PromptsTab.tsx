@@ -6,10 +6,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
-import { QuizPrompt, QuizPromptsOverview, QuizRejectionReason } from "../lib/quizPromptTypes";
+import {
+  QuizPrompt,
+  QuizPromptsOverview,
+  QuizRejectionReason,
+} from "../lib/quizPromptTypes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2, Pencil, Plus, Trophy } from "lucide-react";
+import { Eye, Loader2, Pencil, Plus, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -34,7 +38,11 @@ const ADD_ONS = [
 ];
 
 /** Adds the add-on's paragraph above the reply instructions, or removes it. */
-function setAddOn(template: string, addOn: (typeof ADD_ONS)[number], on: boolean) {
+function setAddOn(
+  template: string,
+  addOn: (typeof ADD_ONS)[number],
+  on: boolean,
+) {
   const parts = template.split("\n\n").filter((p) => !p.includes(addOn.key));
   if (on) {
     const reply = parts.findIndex((p) => p.startsWith("Reply with ONLY"));
@@ -47,7 +55,9 @@ function setAddOn(template: string, addOn: (typeof ADD_ONS)[number], on: boolean
 async function readData<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(body?.error?.message ?? body?.message ?? `Request failed (${res.status})`);
+    throw new Error(
+      body?.error?.message ?? body?.message ?? `Request failed (${res.status})`,
+    );
   }
   return body.data as T;
 }
@@ -56,7 +66,8 @@ function errorText(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-const pct = (r: number | null | undefined) => (r == null ? "—" : `${Math.round(r * 100)}%`);
+const pct = (r: number | null | undefined) =>
+  r == null ? "—" : `${Math.round(r * 100)}%`;
 
 /** "NOT_LOCAL" -> "Not local" */
 function reasonLabel(reason: string): string {
@@ -66,7 +77,9 @@ function reasonLabel(reason: string): string {
 
 /** "Rejected quizzes + Topic bank", or "Base prompt". */
 function addOnSummary(template: string): string {
-  const used = ADD_ONS.filter((a) => template.includes(a.key)).map((a) => a.label);
+  const used = ADD_ONS.filter((a) => template.includes(a.key)).map(
+    (a) => a.label,
+  );
   return used.length === 0 ? "Base prompt" : used.join(" + ");
 }
 
@@ -74,8 +87,14 @@ function AddOnBadges({ template }: { template: string }) {
   const used = ADD_ONS.filter((a) => template.includes(a.key));
   return (
     <div className="flex flex-wrap gap-1 mt-1">
-      {(used.length === 0 ? ["Base only"] : used.map((a) => `+ ${a.label}`)).map((t) => (
-        <Badge key={t} className="bg-zinc-800 text-zinc-300 border border-zinc-700">
+      {(used.length === 0
+        ? ["Base only"]
+        : used.map((a) => `+ ${a.label}`)
+      ).map((t) => (
+        <Badge
+          key={t}
+          className="bg-zinc-800 text-zinc-300 border border-zinc-700"
+        >
           {t}
         </Badge>
       ))}
@@ -87,7 +106,15 @@ const CARD = "rounded-lg border border-zinc-800 bg-zinc-900";
 const FIELD =
   "w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-500";
 
-function Tile({ label, value, note }: { label: string; value: string; note: string }) {
+function Tile({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
   return (
     <div className={`${CARD} px-4 py-3`}>
       <p className="text-xs text-zinc-400">{label}</p>
@@ -105,7 +132,11 @@ export default function PromptsTab() {
 
   const load = useCallback(async () => {
     try {
-      setData(await readData<QuizPromptsOverview>(await adminFetch(ADMIN_API.quizPrompts)));
+      setData(
+        await readData<QuizPromptsOverview>(
+          await adminFetch(ADMIN_API.quizPrompts),
+        ),
+      );
     } catch (e) {
       toast.error(errorText(e, "Could not load prompts"));
     }
@@ -138,15 +169,17 @@ export default function PromptsTab() {
 
   const generators = data.prompts;
   const inRotation = generators.filter((p) => p.active).length;
-  const current = generators.find((p) => p.key === selectedKey) ?? generators[0];
-  const decided = (p: QuizPrompt) => (p.stats?.admin_approved ?? 0) + (p.stats?.admin_rejected ?? 0);
+  const current =
+    generators.find((p) => p.key === selectedKey) ?? generators[0];
+  const decided = (p: QuizPrompt) =>
+    (p.stats?.admin_approved ?? 0) + (p.stats?.admin_rejected ?? 0);
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
-          {inRotation} {inRotation === 1 ? "prompt" : "prompts"} in rotation · the one used least in
-          the last 7 days goes next, ties at random
+          {inRotation} {inRotation === 1 ? "prompt" : "prompts"} in rotation ·
+          the one used least in the last 7 days goes next, ties at random
         </p>
         <Button
           onClick={() => setEditing("new")}
@@ -158,8 +191,8 @@ export default function PromptsTab() {
 
       {generators.length === 0 ? (
         <div className={`${CARD} px-4 py-6 text-sm text-zinc-400`}>
-          No prompts yet. Quizzes are being written with the built-in prompt. Create one to start
-          comparing prompts.
+          No prompts yet. Quizzes are being written with the built-in prompt.
+          Create one to start comparing prompts.
         </div>
       ) : (
         <div className="grid gap-4 items-start lg:grid-cols-[320px_1fr]">
@@ -174,14 +207,19 @@ export default function PromptsTab() {
                   aria-pressed={current.key === p.key}
                   onClick={() => setSelectedKey(p.key)}
                   className={`w-full text-left px-4 py-3 border-b border-zinc-800 grid gap-1.5 transition ${
-                    current.key === p.key ? "bg-zinc-800" : "hover:bg-zinc-800/50"
+                    current.key === p.key
+                      ? "bg-zinc-800"
+                      : "hover:bg-zinc-800/50"
                   }`}
                 >
                   <span className="flex justify-between gap-2 text-sm font-semibold text-zinc-100">
                     <span className="flex items-center gap-1.5">
                       {p.name}
                       {data.best_prompt_key === p.key && (
-                        <Trophy className="w-3.5 h-3.5 text-emerald-400" aria-label="Best" />
+                        <Trophy
+                          className="w-3.5 h-3.5 text-emerald-400"
+                          aria-label="Best"
+                        />
                       )}
                     </span>
                     <span className="tabular-nums">{pct(overall)}</span>
@@ -193,8 +231,8 @@ export default function PromptsTab() {
                     />
                   </span>
                   <span className="text-xs text-zinc-500">
-                    {addOnSummary(p.prompt_text)} ·{" "}
-                    {p.stats?.generated ?? 0} generated
+                    {addOnSummary(p.prompt_text)} · {p.stats?.generated ?? 0}{" "}
+                    generated
                     {!p.active && " · off"}
                   </span>
                 </button>
@@ -219,6 +257,8 @@ export default function PromptsTab() {
         </div>
       )}
 
+      {data.prompts.length > 0 && <TopicBank prompt={current} onSaved={load} />}
+
       <div className={CARD}>
         <h2 className="text-sm font-semibold text-zinc-200 px-4 py-3.5 border-b border-zinc-800">
           Other quiz prompts
@@ -234,7 +274,9 @@ export default function PromptsTab() {
                   </span>
                 )}
               </p>
-              <p className="text-xs text-zinc-500">Checks every generated quiz before an admin sees it</p>
+              <p className="text-xs text-zinc-500">
+                Checks every generated quiz before an admin sees it
+              </p>
             </div>
             <Button
               size="sm"
@@ -257,7 +299,8 @@ export default function PromptsTab() {
           </div>
         ) : (
           <p className="px-4 py-3 text-sm text-zinc-500">
-            No evaluation prompt in the database yet, so the built-in one is used.
+            No evaluation prompt in the database yet, so the built-in one is
+            used.
           </p>
         )}
       </div>
@@ -287,6 +330,123 @@ export default function PromptsTab() {
   );
 }
 
+/** The topics one prompt picks from. Edited in place: no new revision, figures are kept. */
+function TopicBank({
+  prompt: p,
+  onSaved,
+}: {
+  prompt: QuizPrompt;
+  onSaved: () => Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const uses = p.prompt_text.includes("{topicBank}");
+
+  async function save(topics: string[]) {
+    setSaving(true);
+    try {
+      await readData(
+        await adminFetch(ADMIN_API.quizPrompt(p.key), {
+          method: "PUT",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({
+            name: p.name,
+            prompt_text: p.prompt_text,
+            topics,
+          }),
+        }),
+      );
+      await onSaved();
+    } catch (e) {
+      toast.error(errorText(e, "Could not save the topics"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const incoming = draft
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const known = new Set(p.topics.map((t) => t.toLowerCase()));
+    const fresh = incoming.filter(
+      (t, i) =>
+        !known.has(t.toLowerCase()) &&
+        incoming.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i,
+    );
+    setDraft("");
+    if (fresh.length > 0) await save([...p.topics, ...fresh]);
+  }
+
+  return (
+    <div className={CARD}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
+        <h2 className="text-sm font-semibold text-zinc-200">
+          Topic bank · {p.name}
+        </h2>
+        <span className="text-sm text-zinc-400">
+          {uses
+            ? "Used when this prompt includes the topic bank"
+            : "This prompt does not use the topic bank"}
+        </span>
+      </div>
+      {uses ? (
+        <div className="px-4 py-3.5 grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            {p.topics.length === 0 && (
+              <span className="text-sm text-zinc-500">
+                No topics yet, so the default topics are used.
+              </span>
+            )}
+            {p.topics.map((t) => (
+              <span
+                key={t}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-sm text-zinc-200"
+              >
+                {t}
+                <button
+                  type="button"
+                  aria-label={`Remove ${t}`}
+                  disabled={saving}
+                  onClick={() => save(p.topics.filter((x) => x !== t))}
+                  className="text-zinc-500 hover:text-red-400 disabled:opacity-40"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <form onSubmit={add} className="flex gap-2">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Add a topic (or several, comma separated)"
+              aria-label="Add a topic"
+              maxLength={100}
+              className={`${FIELD} max-w-sm`}
+            />
+            <Button
+              type="submit"
+              size="sm"
+              disabled={saving || draft.trim() === ""}
+              className="h-auto bg-emerald-700 hover:bg-emerald-600 text-white"
+            >
+              <Plus className="w-4 h-4" /> Add
+            </Button>
+          </form>
+        </div>
+      ) : (
+        <p className="px-4 py-3.5 text-sm text-zinc-500">
+          Add the Topic bank to this prompt (Edit, then tick Topic bank) to give
+          it topics.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PromptDetails({
   prompt: p,
   isBest,
@@ -309,19 +469,12 @@ function PromptDetails({
           <h2 className="text-lg font-semibold text-zinc-100">
             {p.name}
             {p.version > 1 && (
-              <span className="ml-2 text-xs font-normal text-zinc-500">revision {p.version}</span>
+              <span className="ml-2 text-xs font-normal text-zinc-500">
+                revision {p.version}
+              </span>
             )}
           </h2>
           <AddOnBadges template={p.prompt_text} />
-          {p.prompt_text.includes("{topicBank}") && (
-            <div className="flex flex-wrap gap-1.5 mt-1" aria-label="Topic bank">
-              {p.topics.map((t) => (
-                <span key={t} className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
-                  {t}
-                </span>
-              ))}
-            </div>
-          )}
           {isBest && (
             <Badge className="bg-emerald-900/40 text-emerald-400 border border-emerald-800">
               <Trophy /> Best
@@ -342,13 +495,21 @@ function PromptDetails({
           >
             {p.active ? "Remove from rotation" : "Add to rotation"}
           </Button>
-          <Button size="sm" onClick={onEdit} className="bg-emerald-700 hover:bg-emerald-600 text-white">
+          <Button
+            size="sm"
+            onClick={onEdit}
+            className="bg-emerald-700 hover:bg-emerald-600 text-white"
+          >
             <Pencil className="w-3 h-3" /> Edit
           </Button>
         </div>
       </div>
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
-        <Tile label="Generated" value={String(stats.generated)} note="Every draft" />
+        <Tile
+          label="Generated"
+          value={String(stats.generated)}
+          note="Every draft"
+        />
         <Tile
           label="LLM approve rate"
           value={pct(stats.llm_approve_rate)}
@@ -359,7 +520,11 @@ function PromptDetails({
           value={pct(stats.admin_approve_rate)}
           note={`${stats.admin_approved} approved · ${stats.admin_rejected} rejected`}
         />
-        <Tile label="Pending" value={String(stats.pending)} note="waiting for admin" />
+        <Tile
+          label="Pending"
+          value={String(stats.pending)}
+          note="waiting for admin"
+        />
       </div>
       <RejectionReasons promptId={p.id} />
       <pre className="max-h-72 overflow-y-auto text-sm text-zinc-200 whitespace-pre-wrap leading-relaxed bg-zinc-800 rounded-md px-3 py-2.5 border border-zinc-700">
@@ -380,7 +545,11 @@ function RejectionReasons({ promptId }: { promptId: number }) {
     adminFetch(ADMIN_API.quizPromptRejections(promptId))
       .then((res) => readData<QuizRejectionReason[]>(res))
       .then((data) => current && setRows(data))
-      .catch((e) => current && toast.error(errorText(e, "Could not load rejection reasons")));
+      .catch(
+        (e) =>
+          current &&
+          toast.error(errorText(e, "Could not load rejection reasons")),
+      );
     return () => {
       current = false;
     };
@@ -388,13 +557,25 @@ function RejectionReasons({ promptId }: { promptId: number }) {
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Reasons title="Why the LLM rejected" rows={rows?.filter((r) => r.rejected_by === "LLM") ?? null} />
-      <Reasons title="Why admins rejected" rows={rows?.filter((r) => r.rejected_by === "ADMIN") ?? null} />
+      <Reasons
+        title="Why the LLM rejected"
+        rows={rows?.filter((r) => r.rejected_by === "LLM") ?? null}
+      />
+      <Reasons
+        title="Why admins rejected"
+        rows={rows?.filter((r) => r.rejected_by === "ADMIN") ?? null}
+      />
     </div>
   );
 }
 
-function Reasons({ title, rows }: { title: string; rows: QuizRejectionReason[] | null }) {
+function Reasons({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: QuizRejectionReason[] | null;
+}) {
   const total = rows?.reduce((t, r) => t + r.count, 0) ?? 0;
   return (
     <div className="rounded-md border border-zinc-800 px-3 py-2">
@@ -421,14 +602,23 @@ function Reasons({ title, rows }: { title: string; rows: QuizRejectionReason[] |
 }
 
 /** The earlier versions of a prompt, with how each did. Only shown once it has been edited. */
-function VersionHistory({ promptKey, currentId }: { promptKey: string; currentId: number }) {
+function VersionHistory({
+  promptKey,
+  currentId,
+}: {
+  promptKey: string;
+  currentId: number;
+}) {
   const [versions, setVersions] = useState<QuizPrompt[]>([]);
 
   useEffect(() => {
     let current = true;
     adminFetch(ADMIN_API.quizPromptVersions(promptKey))
       .then((res) => readData<QuizPrompt[]>(res))
-      .then((data) => current && setVersions(data.filter((v) => v.id !== currentId)))
+      .then(
+        (data) =>
+          current && setVersions(data.filter((v) => v.id !== currentId)),
+      )
       .catch(() => current && setVersions([]));
     return () => {
       current = false;
@@ -440,7 +630,8 @@ function VersionHistory({ promptKey, currentId }: { promptKey: string; currentId
     <div className="text-sm text-zinc-400">
       {versions.map((v) => (
         <p key={v.id}>
-          Revision {v.version}: {v.stats?.generated ?? 0} generated, {pct(v.stats?.overall_rate)} overall
+          Revision {v.version}: {v.stats?.generated ?? 0} generated,{" "}
+          {pct(v.stats?.overall_rate)} overall
         </p>
       ))}
     </div>
@@ -482,16 +673,28 @@ function ViewDialog({
   onEdit: () => void;
 }) {
   return (
-    <Modal title={p.version > 1 ? `${p.name} (revision ${p.version})` : p.name} onClose={onClose}>
+    <Modal
+      title={p.version > 1 ? `${p.name} (revision ${p.version})` : p.name}
+      onClose={onClose}
+    >
       <div className="grid gap-3">
         <pre className="max-h-64 overflow-y-auto text-sm text-zinc-200 whitespace-pre-wrap leading-relaxed bg-zinc-800 rounded-md px-3 py-2.5 border border-zinc-700">
           {p.prompt_text}
         </pre>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" className="text-zinc-300" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-zinc-300"
+            onClick={onClose}
+          >
             Close
           </Button>
-          <Button size="sm" className="bg-emerald-700 hover:bg-emerald-600 text-white" onClick={onEdit}>
+          <Button
+            size="sm"
+            className="bg-emerald-700 hover:bg-emerald-600 text-white"
+            onClick={onEdit}
+          >
             <Pencil className="w-3 h-3" /> Edit
           </Button>
         </div>
@@ -512,33 +715,41 @@ function EditDialog({
   onSaved: () => Promise<void>;
 }) {
   const [name, setName] = useState(prompt?.name ?? "");
-  const [topicsText, setTopicsText] = useState((prompt?.topics ?? []).join(", "));
-  const [text, setText] = useState(prompt?.prompt_text ?? generators[0]?.prompt_text ?? "");
+  const [topicsText, setTopicsText] = useState(
+    (prompt?.topics ?? []).join(", "),
+  );
+  const [text, setText] = useState(
+    prompt?.prompt_text ?? generators[0]?.prompt_text ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const isEvaluator = prompt?.type === "EVALUATOR";
   const missing = [
     !text.includes("{locality}") && "{locality}",
     isEvaluator && !text.includes("{quiz}") && "{quiz}",
   ].filter(Boolean) as string[];
-  const newVersion = prompt !== null && text.trim() !== prompt.prompt_text.trim();
+  const newVersion =
+    prompt !== null && text.trim() !== prompt.prompt_text.trim();
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
       await readData(
-        await adminFetch(prompt ? ADMIN_API.quizPrompt(prompt.key) : ADMIN_API.quizPrompts, {
-          method: prompt ? "PUT" : "POST",
-          headers: JSON_HEADERS,
-          body: JSON.stringify({
-            name: name.trim(),
-            prompt_text: text,
-            topics: topicsText
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean),
-          }),
-        }),
+        await adminFetch(
+          prompt ? ADMIN_API.quizPrompt(prompt.key) : ADMIN_API.quizPrompts,
+          {
+            method: prompt ? "PUT" : "POST",
+            headers: JSON_HEADERS,
+            body: JSON.stringify({
+              name: name.trim(),
+              prompt_text: text,
+              topics: topicsText
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean),
+            }),
+          },
+        ),
       );
       toast.success(prompt ? "Prompt saved" : "Prompt created");
       await onSaved();
@@ -549,7 +760,10 @@ function EditDialog({
   }
 
   return (
-    <Modal title={prompt ? `Edit ${prompt.name}` : "New prompt"} onClose={onClose}>
+    <Modal
+      title={prompt ? `Edit ${prompt.name}` : "New prompt"}
+      onClose={onClose}
+    >
       <form onSubmit={save} className="grid gap-3">
         <label className="text-xs text-zinc-400 grid gap-1">
           Name *
@@ -569,7 +783,10 @@ function EditDialog({
               className={FIELD}
               defaultValue={generators[0].key}
               onChange={(e) =>
-                setText(generators.find((g) => g.key === e.target.value)?.prompt_text ?? "")
+                setText(
+                  generators.find((g) => g.key === e.target.value)
+                    ?.prompt_text ?? "",
+                )
               }
             >
               {generators.map((g) => (
@@ -588,11 +805,16 @@ function EditDialog({
             </legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {ADD_ONS.map((a) => (
-                <label key={a.key} className="flex items-center gap-2 text-sm text-zinc-300">
+                <label
+                  key={a.key}
+                  className="flex items-center gap-2 text-sm text-zinc-300"
+                >
                   <input
                     type="checkbox"
                     checked={text.includes(a.key)}
-                    onChange={(e) => setText((t) => setAddOn(t, a, e.target.checked))}
+                    onChange={(e) =>
+                      setText((t) => setAddOn(t, a, e.target.checked))
+                    }
                     className="accent-emerald-600"
                   />
                   {a.label}
@@ -629,12 +851,18 @@ function EditDialog({
         )}
         {newVersion && (
           <p className="text-xs text-amber-400">
-            Saving creates revision {prompt!.version + 1}. Its figures start from zero, and revision{" "}
-            {prompt!.version} stays in history.
+            Saving creates revision {prompt!.version + 1}. Its figures start
+            from zero, and revision {prompt!.version} stays in history.
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" className="text-zinc-300" onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-zinc-300"
+            onClick={onClose}
+          >
             Cancel
           </Button>
           <Button
