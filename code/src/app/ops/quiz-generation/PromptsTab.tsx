@@ -69,7 +69,7 @@ function errorText(e: unknown, fallback: string): string {
 const pct = (r: number | null | undefined) =>
   r == null ? "—" : `${Math.round(r * 100)}%`;
 
-/** "NOT_LOCAL" -> "Not local" */
+/** "LOW_QUALITY" -> "Low quality" */
 function reasonLabel(reason: string): string {
   const words = reason.toLowerCase().replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);

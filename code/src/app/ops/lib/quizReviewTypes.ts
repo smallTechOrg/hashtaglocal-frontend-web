@@ -6,7 +6,6 @@ export type QuizReviewStatus = "PENDING" | "QUEUED" | "REJECTED" | "PUBLISHED";
 // Must match the backend enum QuizRejectReason.
 export type QuizRejectReason =
   | "INACCURATE"
-  | "NOT_LOCAL"
   | "LOW_QUALITY"
   | "DUPLICATE"
   | "OTHER";
@@ -40,7 +39,6 @@ export const REJECT_SUB_REASONS: {
 
 export const REJECT_REASONS: { value: QuizRejectReason; label: string }[] = [
   { value: "INACCURATE", label: "Inaccurate" },
-  { value: "NOT_LOCAL", label: "Not local" },
   { value: "LOW_QUALITY", label: "Low quality" },
   { value: "DUPLICATE", label: "Duplicate" },
   { value: "OTHER", label: "Other" },
