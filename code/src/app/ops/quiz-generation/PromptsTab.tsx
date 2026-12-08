@@ -13,7 +13,16 @@ import {
 } from "../lib/quizPromptTypes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2, Pencil, Plus, Trash2, Trophy, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Eye,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  Trophy,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -201,8 +210,9 @@ export default function PromptsTab() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
-          {inRotation} {inRotation === 1 ? "prompt" : "prompts"} in rotation ·
-          each is picked once, in random order, before a new cycle starts
+          {inRotation === 0
+            ? "No prompt in rotation · quizzes are written with the built-in prompt"
+            : `${inRotation} ${inRotation === 1 ? "prompt" : "prompts"} in rotation · each is picked once, in random order, before a new cycle starts`}
         </p>
         <Button
           onClick={() => setEditing("new")}
@@ -256,7 +266,13 @@ export default function PromptsTab() {
                   <span className="text-xs text-zinc-500">
                     {addOnSummary(p.prompt_text)} · {p.stats?.generated ?? 0}{" "}
                     generated
-                    {!p.active && " · off"}
+                    {!p.active && !p.auto_removed && " · off"}
+                    {p.auto_removed && (
+                      <span className="text-amber-400">
+                        {" "}
+                        · removed: unreadable replies
+                      </span>
+                    )}
                   </span>
                 </button>
               );
@@ -542,6 +558,16 @@ function PromptDetails({
           </Button>
         </div>
       </div>
+      {p.auto_removed && (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-amber-800 bg-amber-900/30 px-3 py-2 text-sm text-amber-300"
+        >
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          Removed from rotation automatically: 3 replies in a row could not be
+          read as a quiz. Fix the prompt, then add it back.
+        </p>
+      )}
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
         <Tile
           label="Generated"
@@ -551,7 +577,7 @@ function PromptDetails({
         <Tile
           label="LLM approve rate"
           value={pct(stats.llm_approve_rate)}
-          note={`${stats.llm_approved} approved · ${stats.llm_rejected} rejected`}
+          note={`${stats.llm_approved} approved · ${stats.llm_rejected} rejected${stats.unreadable > 0 ? ` · ${stats.unreadable} unreadable` : ""}`}
         />
         <Tile
           label="Admin approve rate"
