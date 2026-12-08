@@ -179,7 +179,7 @@ export default function PromptsTab() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
           {inRotation} {inRotation === 1 ? "prompt" : "prompts"} in rotation ·
-          the one used least in the last 7 days goes next, ties at random
+          each is picked once, in random order, before a new cycle starts
         </p>
         <Button
           onClick={() => setEditing("new")}

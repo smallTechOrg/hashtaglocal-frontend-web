@@ -4,7 +4,7 @@
 export type QuizReviewStatus = "PENDING" | "QUEUED" | "REJECTED" | "PUBLISHED";
 
 // Must match the backend enum QuizRejectReason.
-export type QuizRejectReason = "INACCURATE" | "LOW_QUALITY" | "DUPLICATE";
+export type QuizRejectReason = "INACCURATE" | "LOW_QUALITY" | "DUPLICATE" | "OTHER";
 
 // Must match the backend enum QuizRejectSubReason.
 export type QuizRejectSubReason =
@@ -15,7 +15,8 @@ export type QuizRejectSubReason =
   | "DUPLICATE_QUIZ"
   | "LOW_QUALITY_GENERIC_FACT"
   | "LOW_QUALITY_ANSWER_IN_QUESTION"
-  | "LOW_QUALITY_VERY_HARD";
+  | "LOW_QUALITY_VERY_HARD"
+  | "LOW_QUALITY_INCONSISTENT_OPTIONS";
 
 /** Optional detail an admin can add under a reason. */
 export const REJECT_SUB_REASONS: {
@@ -31,12 +32,14 @@ export const REJECT_SUB_REASONS: {
   { value: "LOW_QUALITY_GENERIC_FACT", reason: "LOW_QUALITY", label: "Generic fact" },
   { value: "LOW_QUALITY_ANSWER_IN_QUESTION", reason: "LOW_QUALITY", label: "Answer is in the question" },
   { value: "LOW_QUALITY_VERY_HARD", reason: "LOW_QUALITY", label: "Too hard" },
+  { value: "LOW_QUALITY_INCONSISTENT_OPTIONS", reason: "LOW_QUALITY", label: "Inconsistent options" },
 ];
 
 export const REJECT_REASONS: { value: QuizRejectReason; label: string }[] = [
   { value: "INACCURATE", label: "Inaccurate" },
   { value: "LOW_QUALITY", label: "Low quality" },
   { value: "DUPLICATE", label: "Duplicate" },
+  { value: "OTHER", label: "Other" },
 ];
 
 /** A generated quiz in review (AdminQuizData on the backend). */
@@ -50,6 +53,12 @@ export interface QuizReviewItem {
   /** 1-based index of the correct option. */
   answer_option_index: number;
   explanation: string | null;
+  /** The prompt version that wrote the quiz; null for hand-entered quizzes. */
+  quiz_prompt_id: number | null;
+  quiz_prompt_name: string | null;
+  quiz_prompt_version: number | null;
+  /** When the quiz was written. */
+  created_at?: string | null;
   status: QuizReviewStatus | null;
   rejection_reason: QuizRejectReason | null;
   rejection_sub_reason: QuizRejectSubReason | null;

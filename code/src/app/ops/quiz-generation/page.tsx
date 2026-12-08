@@ -398,7 +398,15 @@ function PendingTab({
             </div>
           ) : (
             <article key={q.id} className="rounded-lg border border-zinc-800 bg-zinc-900 p-4 grid gap-3">
-              <b className="text-sm text-emerald-500">{q.hashtag}</b>
+              <div className="flex items-baseline justify-between gap-3">
+                <b className="text-sm text-emerald-500">{q.hashtag}</b>
+                {q.quiz_prompt_name && (
+                  <span className="text-xs text-zinc-400">
+                    Prompt: {q.quiz_prompt_name}
+                    {q.quiz_prompt_version != null && q.quiz_prompt_version > 1 && ` · revision ${q.quiz_prompt_version}`}
+                  </span>
+                )}
+              </div>
               <h3 className="text-base font-semibold text-zinc-100 [text-wrap:balance]">{q.question}</h3>
               <ul className="grid gap-2 sm:grid-cols-2">
                 {q.options.map((o, i) => {
@@ -511,7 +519,8 @@ function RejectDialog({
   const [note, setNote] = useState("");
   const subReasons = REJECT_SUB_REASONS.filter((r) => r.reason === reason);
 
-  const canSubmit = reason !== "";
+  const needsNote = reason === "OTHER";
+  const canSubmit = reason !== "" && (!needsNote || note.trim() !== "");
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -562,7 +571,7 @@ function RejectDialog({
 
         <label className="text-sm font-semibold text-zinc-200 block mb-1" htmlFor="reject-note">
           Note{" "}
-          <span className="font-normal text-zinc-400">(optional)</span>
+          <span className="font-normal text-zinc-400">{needsNote ? "(required for Other)" : "(optional)"}</span>
         </label>
         <textarea
           id="reject-note"
@@ -600,6 +609,10 @@ function RejectDialog({
 function QueuedTab() {
   const [rows, setRows] = useState<QueuedCount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [quizzes, setQuizzes] = useState<QuizReviewItem[]>([]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(true);
+  const [hashtag, setHashtag] = useState("");
+  const shown = hashtag ? quizzes.filter((q) => q.hashtag === hashtag) : quizzes;
 
   useEffect(() => {
     adminFetch(ADMIN_API.queuedCounts)
@@ -607,9 +620,15 @@ function QueuedTab() {
       .then(setRows)
       .catch((e) => toast.error(errorText(e, "Could not load queue")))
       .finally(() => setLoading(false));
+    adminFetch(ADMIN_API.queuedQuizzes)
+      .then((res) => readData<QuizReviewItem[]>(res))
+      .then(setQuizzes)
+      .catch((e) => toast.error(errorText(e, "Could not load queued questions")))
+      .finally(() => setLoadingQuizzes(false));
   }, []);
 
   return (
+    <div className="grid gap-4">
     <div className="rounded-lg border border-zinc-800 bg-zinc-900">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
         <h2 className="text-sm font-semibold text-zinc-200">Queued quizzes</h2>
@@ -618,7 +637,8 @@ function QueuedTab() {
       {loading ? (
         <p className="px-4 py-4 text-sm text-zinc-500">Loading…</p>
       ) : (
-        <div className="overflow-x-auto">
+        // Capped height so the questions below stay in view with many hashtags.
+        <div className="max-h-64 overflow-auto [color-scheme:dark]">
           <table className="w-full text-sm text-left">
             <thead className="text-zinc-400">
               <tr>
@@ -640,17 +660,78 @@ function QueuedTab() {
         </div>
       )}
     </div>
+
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
+        <h2 className="text-sm font-semibold text-zinc-200">
+          Queued questions{!loadingQuizzes && ` (${shown.length})`}
+        </h2>
+        <select
+          value={hashtag}
+          onChange={(e) => setHashtag(e.target.value)}
+          aria-label="Filter by hashtag"
+          className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+        >
+          <option value="">All hashtags</option>
+          {rows.map((r) => (
+            <option key={r.locality_id} value={r.hashtag}>
+              {r.hashtag}
+            </option>
+          ))}
+        </select>
+      </div>
+      {loadingQuizzes ? (
+        <p className="px-4 py-4 text-sm text-zinc-500">Loading…</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-zinc-400">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Hashtag</th>
+                <th className="px-4 py-2.5 font-medium">Question</th>
+                <th className="px-4 py-2.5 font-medium">Answer</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-4 py-6 text-zinc-400">
+                    No queued questions.
+                  </td>
+                </tr>
+              ) : (
+                shown.map((q) => (
+                  <tr key={q.id} className="border-t border-zinc-800 align-top">
+                    <td className="px-4 py-2.5 text-zinc-100 font-semibold">{q.hashtag}</td>
+                    <td className="px-4 py-2.5 text-zinc-200">{q.question}</td>
+                    <td className="px-4 py-2.5 text-emerald-400">{q.options[q.answer_option_index - 1]}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+    </div>
   );
 }
 
 /* ───────────── Rejected history (reason filter) ───────────── */
 
+/** The LLM's rejections have no reviewer. */
+function rejectorOf(quiz: QuizReviewItem): "ADMIN" | "LLM" {
+  return quiz.reviewed_by == null ? "LLM" : "ADMIN";
+}
+
 function RejectedTab() {
   const [localities, setLocalities] = useState<AdminLocalityOption[]>([]);
   const [hashtag, setHashtag] = useState("");
   const [reason, setReason] = useState("");
+  const [rejectedBy, setRejectedBy] = useState<"" | "ADMIN" | "LLM">("");
   const [rows, setRows] = useState<QuizReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const shown = rows.filter((r) => !rejectedBy || rejectorOf(r) === rejectedBy);
 
   useEffect(() => {
     adminFetch(ADMIN_API.quizLocalities)
@@ -673,6 +754,16 @@ function RejectedTab() {
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
         <h2 className="text-sm font-semibold text-zinc-200">Rejected quizzes</h2>
         <div className="flex flex-wrap gap-2">
+          <select
+            value={rejectedBy}
+            onChange={(e) => setRejectedBy(e.target.value as "" | "ADMIN" | "LLM")}
+            aria-label="Filter by who rejected"
+            className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+          >
+            <option value="">Admin and LLM</option>
+            <option value="ADMIN">Rejected by admin</option>
+            <option value="LLM">Rejected by LLM</option>
+          </select>
           <select
             value={hashtag}
             onChange={(e) => setHashtag(e.target.value)}
@@ -712,21 +803,25 @@ function RejectedTab() {
                 <th className="px-4 py-2.5 font-medium">Hashtag</th>
                 <th className="px-4 py-2.5 font-medium">Question</th>
                 <th className="px-4 py-2.5 font-medium">Reason</th>
+                <th className="px-4 py-2.5 font-medium">Rejected by</th>
                 <th className="px-4 py-2.5 font-medium">When</th>
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-zinc-400">
+                  <td colSpan={5} className="px-4 py-6 text-zinc-400">
                     No rejected quizzes match these filters.
                   </td>
                 </tr>
               ) : (
-                rows.map((r) => (
+                shown.map((r) => (
                   <tr key={r.id} className="border-t border-zinc-800 align-top">
                     <td className="px-4 py-2.5 text-zinc-100 font-semibold">{r.hashtag}</td>
-                    <td className="px-4 py-2.5 text-zinc-200">{r.question}</td>
+                    <td className="px-4 py-2.5 text-zinc-200">
+                      {r.question}
+                      <p className="text-sm text-zinc-400 mt-1">Answer: {r.options[r.answer_option_index - 1]}</p>
+                    </td>
                     <td className="px-4 py-2.5">
                       <span className="text-xs font-medium px-2 py-px rounded-md border bg-red-900/40 text-red-400 border-red-800 whitespace-nowrap">
                         {reasonLabel(r.rejection_reason)}
@@ -735,8 +830,9 @@ function RejectedTab() {
                       </span>
                       {r.rejection_note && <p className="text-sm text-zinc-400 mt-1">{r.rejection_note}</p>}
                     </td>
+                    <td className="px-4 py-2.5 text-zinc-300">{rejectorOf(r) === "LLM" ? "LLM" : "Admin"}</td>
                     <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">
-                      {r.reviewed_at ? r.reviewed_at.slice(0, 16).replace("T", " ") : "—"}
+                      {(r.reviewed_at ?? r.created_at)?.slice(0, 16).replace("T", " ") ?? "—"}
                     </td>
                   </tr>
                 ))

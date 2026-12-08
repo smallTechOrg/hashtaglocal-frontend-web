@@ -136,6 +136,9 @@ export const ADMIN_API = {
     return `${BASE_URL}/admin/quiz/rejected${qs ? `?${qs}` : ""}`;
   },
 
+  /** Approved quizzes waiting to be published */
+  queuedQuizzes: `${BASE_URL}/admin/quiz/queued`,
+
   /** Queued quiz count per hashtag (0 when none) */
   queuedCounts: `${BASE_URL}/admin/quiz/queued-counts`,
 
