@@ -13,7 +13,7 @@ import {
 } from "../lib/quizPromptTypes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2, Pencil, Plus, Trophy, X } from "lucide-react";
+import { Eye, Loader2, Pencil, Plus, Trash2, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -165,6 +165,29 @@ export default function PromptsTab() {
     }
   }
 
+  async function deletePrompt(p: QuizPrompt) {
+    if (p.active && data!.prompts.filter((x) => x.active).length === 1) {
+      toast.error("Keep at least one prompt in rotation");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Delete ${p.name}? It leaves the rotation and this list. Quizzes it wrote are kept.`,
+      )
+    )
+      return;
+    try {
+      await readData(
+        await adminFetch(ADMIN_API.quizPrompt(p.key), { method: "DELETE" }),
+      );
+      toast.success(`${p.name} deleted`);
+      setSelectedKey(null);
+      await load();
+    } catch (e) {
+      toast.error(errorText(e, "Could not delete the prompt"));
+    }
+  }
+
   if (!data) return <p className="text-sm text-zinc-500">Loading…</p>;
 
   const generators = data.prompts;
@@ -253,6 +276,7 @@ export default function PromptsTab() {
             minDecisions={data.min_decisions_for_best}
             onToggleRotation={() => toggleRotation(current)}
             onEdit={() => setEditing(current)}
+            onDelete={() => deletePrompt(current)}
           />
         </div>
       )}
@@ -457,12 +481,14 @@ function PromptDetails({
   minDecisions,
   onToggleRotation,
   onEdit,
+  onDelete,
 }: {
   prompt: QuizPrompt;
   isBest: boolean;
   minDecisions: number;
   onToggleRotation: () => void;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const stats = p.stats!;
   const decided = stats.admin_approved + stats.admin_rejected;
@@ -498,6 +524,14 @@ function PromptDetails({
             className="text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
             {p.active ? "Remove from rotation" : "Add to rotation"}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onDelete}
+            className="text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+          >
+            <Trash2 className="w-3 h-3" /> Delete
           </Button>
           <Button
             size="sm"

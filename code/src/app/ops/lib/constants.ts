@@ -147,7 +147,8 @@ export const ADMIN_API = {
   /** GET: the Prompts tab data. POST: create a generator prompt (body: { name, description, prompt_text }) */
   quizPrompts: `${BASE_URL}/admin/quiz-prompts`,
 
-  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version */
+  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version.
+   *  DELETE: delete a generator prompt (leaves the rotation and the list; its quizzes are kept) */
   quizPrompt: (key: string) => `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}`,
 
   /** GET: every version of a prompt, newest first */
