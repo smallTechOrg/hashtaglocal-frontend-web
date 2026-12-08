@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import {
   ReviewedAction,
   AdminIssueDetail,
+  AdminLocalityOption,
   BbmpDraftState,
   GovPortalComplaint,
   GovPortalReportFormValues,
@@ -32,6 +33,7 @@ import {
   Landmark,
   Send,
   Link2,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -331,7 +333,9 @@ function GovPortalSection({
           <span className="text-sm font-semibold text-zinc-200">{portalTitle}</span>
           <span className="text-xs text-zinc-400">
             {latest
-              ? `Reported ${reported} · last filed ${formatDate(latest.created_at)}`
+              ? `Reported ${reported} · last filed ${formatDate(latest.created_at)}${
+                  latest.updated_at ? ` · tracked ${formatTime(latest.updated_at)}` : ""
+                }`
               : `Not reported to ${portalName}`}
           </span>
         </div>
@@ -421,11 +425,42 @@ function GovPortalSection({
   );
 }
 
+/** The issue's reviewed actions on this page, newest first. */
+function ReviewHistory({ reviews }: { reviews: ReviewedAction[] }) {
+  if (reviews.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-[11px] uppercase tracking-wider text-zinc-500">Review history</p>
+      <ul className="flex flex-col gap-1 text-xs text-zinc-400">
+        {reviews.map((r) => (
+          <li key={r.action_id}>
+            <span className={ACTION_TEXT[r.action] ?? "text-zinc-300"}>{r.action}</span> by @
+            {r.submitted_by_username} ·{" "}
+            <span className={r.approval_status === "APPROVED" ? "text-emerald-400" : "text-red-400"}>
+              {r.approval_status.toLowerCase()}
+            </span>
+            {r.approved_by_username ? ` by ${r.approved_by_username}` : ""}
+            {r.approved_at ? ` · ${formatDate(r.approved_at)}` : ""}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const ACTION_TEXT: Record<string, string> = {
+  REPORT: "text-blue-300",
+  VERIFY: "text-amber-400",
+  RESOLVE: "text-emerald-400",
+};
+
 function IssueDetailPanel({
   issue,
+  reviews,
   onIssueChanged,
 }: {
   issue: AdminIssueDetail;
+  reviews: ReviewedAction[];
   onIssueChanged: (issueId: number) => void;
 }) {
   const [selectedPhoto, setSelectedPhoto] = useState(0);
@@ -525,9 +560,20 @@ function IssueDetailPanel({
         )}
       </div>
 
+      <ReviewHistory reviews={reviews} />
+
       <GovPortalSection issue={issue} onIssueChanged={onIssueChanged} />
     </div>
   );
+}
+
+/** Rows shown at first, and added by each Load more. */
+const PAGE_SIZE = 20;
+
+/** The issue in an API answer: GET /api/v1/issue/{id} wraps it in data.issue. */
+function readIssue(json: { data?: { issue?: AdminIssueDetail } | AdminIssueDetail }): AdminIssueDetail {
+  const data = json.data as { issue?: AdminIssueDetail } | undefined;
+  return (data?.issue ?? json.data ?? json) as AdminIssueDetail;
 }
 
 export default function HistoryPage() {
@@ -539,6 +585,14 @@ export default function HistoryPage() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [issueCache, setIssueCache] = useState<IssueCache>({});
+  // Issue # search: the digits typed; an issue not in the list is loaded on its own
+  const [query, setQuery] = useState("");
+  const [searched, setSearched] = useState<AdminIssueDetail | "loading" | "error" | null>(null);
+  // Locality filter: the issues the app's feed lists for the picked locality
+  const [localities, setLocalities] = useState<AdminLocalityOption[]>([]);
+  const [locality, setLocality] = useState("");
+  const [localityIds, setLocalityIds] = useState<Set<number> | "loading" | "error" | null>(null);
+  const [visible, setVisible] = useState(PAGE_SIZE);
 
   const fetchHistory = useCallback(async () => {
     setLoading(true);
@@ -558,6 +612,42 @@ export default function HistoryPage() {
     fetchHistory();
   }, [fetchHistory]);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await adminFetch(ADMIN_API.quizLocalities);
+        if (!res.ok) throw new Error(`${res.status}`);
+        const json = await res.json();
+        setLocalities(json.data ?? []);
+      } catch {
+        // the filter then offers All localities only
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!locality) {
+      setLocalityIds(null);
+      return;
+    }
+    let cancelled = false;
+    setLocalityIds("loading");
+    (async () => {
+      try {
+        const res = await adminFetch(ADMIN_API.issuesInLocality(locality));
+        if (!res.ok) throw new Error(`${res.status}`);
+        const json = await res.json();
+        const issues: { id: number }[] = json.data?.issues ?? [];
+        if (!cancelled) setLocalityIds(new Set(issues.map((i) => i.id)));
+      } catch {
+        if (!cancelled) setLocalityIds("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [locality]);
+
   const toggleRow = useCallback(async (action: ReviewedAction) => {
     const id = action.action_id;
     if (expandedId === id) {
@@ -573,7 +663,7 @@ export default function HistoryPage() {
       const res = await adminFetch(ADMIN_API.issue(issueId));
       if (!res.ok) throw new Error(`${res.status}`);
       const json = await res.json();
-      const issue = json.data?.issue ?? json.data ?? json;
+      const issue = readIssue(json);
       setIssueCache((prev) => ({ ...prev, [issueId]: issue }));
     } catch {
       setIssueCache((prev) => ({ ...prev, [issueId]: "error" }));
@@ -586,8 +676,9 @@ export default function HistoryPage() {
       const res = await adminFetch(ADMIN_API.issue(issueId));
       if (!res.ok) return;
       const json = await res.json();
-      const issue: AdminIssueDetail = json.data?.issue ?? json.data ?? json;
+      const issue = readIssue(json);
       setIssueCache((prev) => ({ ...prev, [issueId]: issue }));
+      setSearched((prev) => (prev && typeof prev === "object" && prev.id === issueId ? issue : prev));
       // The issue's rows show its complaints too
       setActions((prev) =>
         prev.map((a) =>
@@ -599,12 +690,57 @@ export default function HistoryPage() {
     }
   }, []);
 
+  const issueQuery = query.trim().replace(/^#/, "");
+  const issueNumber = /^\d+$/.test(issueQuery) ? Number(issueQuery) : null;
+
   const filtered = actions.filter((a) => {
     if (actionFilter && a.action !== actionFilter) return false;
     if (outcomeFilter && a.approval_status !== outcomeFilter) return false;
     if (reportedOnly && !a.gov_portal_data?.length) return false;
+    if (issueNumber !== null && a.issue_id !== issueNumber) return false;
+    if (localityIds instanceof Set && !localityIds.has(a.issue_id)) return false;
     return true;
   });
+
+  // Each issue's reviewed actions, newest first (the list comes newest first)
+  const reviewsByIssue = useMemo(() => {
+    const map: Record<number, ReviewedAction[]> = {};
+    for (const a of actions) (map[a.issue_id] ??= []).push(a);
+    return map;
+  }, [actions]);
+
+  // A filter change starts the list again from the top
+  useEffect(() => {
+    setVisible(PAGE_SIZE);
+  }, [actionFilter, outcomeFilter, reportedOnly, issueQuery, locality]);
+
+  // An issue number with no row here: load that issue on its own (never reviewed, or older)
+  const inList = issueNumber !== null && actions.some((a) => a.issue_id === issueNumber);
+  useEffect(() => {
+    if (issueNumber === null || inList) {
+      setSearched(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSearched("loading");
+      try {
+        const res = await adminFetch(ADMIN_API.issue(issueNumber));
+        if (!res.ok) throw new Error(`${res.status}`);
+        const issue = readIssue(await res.json());
+        if (!cancelled) setSearched(issue);
+      } catch {
+        if (!cancelled) setSearched("error");
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [issueNumber, inList]);
+
+  const shown = filtered.slice(0, visible);
+  const localityName = localities.find((l) => l.hashtag === locality)?.hashtag ?? locality;
 
   if (loading) {
     return (
@@ -614,27 +750,42 @@ export default function HistoryPage() {
     );
   }
 
-  if (actions.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[80vh] gap-4">
-        <Clock className="w-12 h-12 text-zinc-500" />
-        <h2 className="text-xl font-semibold text-zinc-300">No history yet</h2>
-        <p className="text-zinc-500 text-sm">Approved and rejected actions will appear here.</p>
-        <Button onClick={fetchHistory} variant="outline" className="mt-2">
-          <RefreshCw className="w-4 h-4 mr-2" />
-          Refresh
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <div className="px-4 py-6 max-w-4xl mx-auto">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h1 className="text-lg font-semibold text-zinc-200 mr-auto">
-          Recently Reviewed ({actions.length})
+          All Issues{" "}
+          <span className="font-normal text-zinc-500">
+            · {filtered.length} reviewed actions{locality ? ` in ${localityName}` : ""}
+          </span>
         </h1>
+        <label className="flex items-center gap-1.5 text-xs text-zinc-400">
+          Locality
+          <select
+            value={locality}
+            onChange={(e) => setLocality(e.target.value)}
+            className="h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-200"
+          >
+            <option value="">All localities</option>
+            {localities.map((l) => (
+              <option key={l.id} value={l.hashtag}>
+                {l.hashtag}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Issue #"
+            inputMode="numeric"
+            aria-label="Find issue by number"
+            className="h-8 w-28 border-zinc-700 bg-zinc-900 pl-7 text-sm text-zinc-200"
+          />
+        </div>
         {!linkOpen && (
           <Button
             onClick={() => setLinkOpen(true)}
@@ -711,12 +862,57 @@ export default function HistoryPage() {
         </button>
       </div>
 
+      {locality && (
+        <p className="mb-3 text-xs text-zinc-500">
+          {localityIds === "loading"
+            ? `Loading the issues of ${localityName}…`
+            : localityIds === "error"
+            ? `Could not load the issues of ${localityName}; showing every locality.`
+            : `Issues the app lists for ${localityName}: rejected issues and those before Feb 2026 are not included.`}
+        </p>
+      )}
+
+      {/* An issue number not in this list, loaded on its own */}
+      {issueNumber !== null && !inList && searched !== null && (
+        <div className="mb-4 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3">
+          {searched === "loading" && (
+            <div className="flex items-center gap-2 text-xs text-zinc-500">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Loading issue #{issueNumber}…
+            </div>
+          )}
+          {searched === "error" && (
+            <div className="flex items-center gap-2 text-xs text-red-400">
+              <AlertCircle className="w-3.5 h-3.5" />
+              Issue #{issueNumber} was not found.
+            </div>
+          )}
+          {searched && typeof searched === "object" && (
+            <>
+              <p className="text-xs text-zinc-400">
+                Issue #{searched.id} has no reviewed action in this list.
+              </p>
+              <IssueDetailPanel issue={searched} reviews={[]} onIssueChanged={refreshIssue} />
+            </>
+          )}
+        </div>
+      )}
+
       {/* List */}
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 gap-2">
-          <p className="text-zinc-500 text-sm">No results match your filters.</p>
+          <Clock className="w-8 h-8 text-zinc-600" />
+          <p className="text-zinc-500 text-sm">
+            {actions.length === 0 ? "No reviewed actions yet." : "No results match your filters."}
+          </p>
           <button
-            onClick={() => { setActionFilter(null); setOutcomeFilter(null); setReportedOnly(false); }}
+            onClick={() => {
+              setActionFilter(null);
+              setOutcomeFilter(null);
+              setReportedOnly(false);
+              setQuery("");
+              setLocality("");
+            }}
             className="text-xs text-zinc-400 hover:text-white underline"
           >
             Clear filters
@@ -724,7 +920,7 @@ export default function HistoryPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {filtered.map((action) => {
+          {shown.map((action) => {
             const approved = action.approval_status === "APPROVED";
             const isExpanded = expandedId === action.action_id;
             const cachedIssue = issueCache[action.issue_id];
@@ -812,13 +1008,35 @@ export default function HistoryPage() {
                       </div>
                     )}
                     {cachedIssue && cachedIssue !== "loading" && cachedIssue !== "error" && (
-                      <IssueDetailPanel issue={cachedIssue} onIssueChanged={refreshIssue} />
+                      <IssueDetailPanel
+                        issue={cachedIssue}
+                        reviews={reviewsByIssue[action.issue_id] ?? []}
+                        onIssueChanged={refreshIssue}
+                      />
                     )}
                   </div>
                 )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {filtered.length > 0 && (
+        <div className="mt-4 flex items-center justify-center gap-3 text-xs text-zinc-400">
+          {shown.length < filtered.length && (
+            <Button
+              onClick={() => setVisible((n) => n + PAGE_SIZE)}
+              variant="outline"
+              size="sm"
+              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+            >
+              Load more
+            </Button>
+          )}
+          <span>
+            Showing {shown.length} of {filtered.length}
+          </span>
         </div>
       )}
     </div>

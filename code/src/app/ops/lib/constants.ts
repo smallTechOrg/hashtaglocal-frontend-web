@@ -34,6 +34,13 @@ export const ADMIN_API = {
   /** Fetch a single issue (uses the public endpoint with auth for ONHOLD) */
   issue: (issueId: number) => `${BASE_URL}/api/v1/issue/${issueId}`,
 
+  /**
+   * The app's issue feed for one locality (exact hashtag): OPEN, PENDING and RESOLVED issues since
+   * Feb 2026. Ops History filters its rows by locality with it.
+   */
+  issuesInLocality: (hashtag: string) =>
+    `${BASE_URL}/api/v1/issues?locality=${encodeURIComponent(hashtag)}`,
+
   /** Fetch user summary for admin review */
   userSummary: (userId: number) => `${BASE_URL}/admin/user/${userId}/summary`,
 
