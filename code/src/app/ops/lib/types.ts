@@ -32,6 +32,8 @@ export interface ReviewedAction {
   created_at: string;
   approved_at: string | null;
   approved_by_username: string | null;
+  /** The issue's complaints filed on a gov portal, oldest first; empty when none. */
+  gov_portal_data?: GovPortalComplaint[];
 }
 
 /** Mirrors IssueActionAdminResponseData from the backend */

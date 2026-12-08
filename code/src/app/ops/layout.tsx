@@ -10,7 +10,6 @@ import {
   List,
   LogOut,
   ArrowLeft,
-  History,
   MessagesSquare,
   Calendar,
   HelpCircle,
@@ -21,6 +20,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { Toaster } from "sonner";
+import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
 
 export default function OpsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -82,13 +82,13 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           <Link
             href="/ops/review"
             className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
-              pathname === "/ops/review"
+              ISSUES_PATHS.includes(pathname)
                 ? "bg-zinc-800 text-white"
                 : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
             }`}
           >
             <Shield className="w-4 h-4" />
-            <span className="hidden sm:inline">Review</span>
+            <span className="hidden sm:inline">Issues</span>
           </Link>
           <Link
             href="/ops/feed"
@@ -189,17 +189,6 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
             <List className="w-4 h-4" />
             <span className="hidden sm:inline">Bulk</span>
           </Link>
-          <Link
-            href="/ops/history"
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
-              pathname === "/ops/history"
-                ? "bg-zinc-800 text-white"
-                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span className="hidden sm:inline">History</span>
-          </Link>
           <button
             onClick={handleLogout}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md text-zinc-400 hover:text-red-400 hover:bg-zinc-800/50 transition ml-2"
@@ -209,6 +198,8 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </nav>
+
+      {ISSUES_PATHS.includes(pathname) && <IssuesTabs pathname={pathname} />}
 
       {/* Page content */}
       <main className="flex-1">{children}</main>
