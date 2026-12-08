@@ -126,3 +126,26 @@ export async function fetchReportDraft(issueId: number): Promise<PortalReportDra
   }
   return json.data as PortalReportDraft;
 }
+
+/**
+ * POST a complaint filed on the portal by hand (not through Ops) against an issue, so History shows
+ * it and the tracking job reads its status. Nothing is sent to the portal. Throws the backend's
+ * message on failure (no such issue, not a complaint number).
+ */
+export async function linkComplaint(
+  issueId: number,
+  trackingId: string,
+  portal = "SMARTONEBLR",
+): Promise<number> {
+  const res = await adminFetch(ADMIN_API.linkComplaint(issueId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ portal, tracking_id: trackingId.trim() }),
+  });
+  if (!res.ok) {
+    const { message } = readError(await res.text());
+    throw new Error(message || String(res.status));
+  }
+  const json = (await res.json()) as ReportComplaintResponse;
+  return json.data?.tracking_id ?? Number(trackingId.trim());
+}
