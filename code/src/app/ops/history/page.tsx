@@ -158,36 +158,32 @@ function ComplaintTimeline({ complaints }: { complaints: GovPortalComplaint[] })
 /**
  * Links a complaint filed on BBMP by hand (on SmartOne, or through another environment) to an
  * issue: History then shows it and the tracking job reads its status. Nothing is sent to BBMP.
- * With issueId the form is for that issue; without, the operator types the issue number too.
  */
 function LinkComplaintForm({
   issueId,
   onLinked,
   onClose,
 }: {
-  issueId?: number;
+  issueId: number;
   onLinked: (issueId: number) => void;
   onClose: () => void;
 }) {
-  const [issueText, setIssueText] = useState("");
   const [complaint, setComplaint] = useState("");
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const targetIssue = issueId ?? (/^\d+$/.test(issueText.trim()) ? Number(issueText.trim()) : null);
   const complaintOk = /^\d+$/.test(complaint.trim());
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (targetIssue === null || !complaintOk) return;
+    if (!complaintOk) return;
     setLinking(true);
     setError(null);
     try {
-      const trackingId = await linkComplaint(targetIssue, complaint);
-      toast.success(`Complaint #${trackingId} linked to issue #${targetIssue}`);
-      onLinked(targetIssue);
+      const trackingId = await linkComplaint(issueId, complaint);
+      toast.success(`Complaint #${trackingId} linked to issue #${issueId}`);
+      onLinked(issueId);
       setComplaint("");
-      if (issueId === undefined) setIssueText("");
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -206,29 +202,19 @@ function LinkComplaintForm({
         like the complaints Ops files.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        {issueId === undefined && (
-          <Input
-            value={issueText}
-            onChange={(e) => setIssueText(e.target.value)}
-            placeholder="Issue #"
-            inputMode="numeric"
-            aria-label="Issue number"
-            className="h-8 w-28 border-zinc-700 bg-zinc-950 text-sm text-zinc-200"
-          />
-        )}
         <Input
           value={complaint}
           onChange={(e) => setComplaint(e.target.value)}
           placeholder="BBMP complaint #"
           inputMode="numeric"
           aria-label="BBMP complaint number"
-          autoFocus={issueId !== undefined}
+          autoFocus
           className="h-8 w-44 border-zinc-700 bg-zinc-950 text-sm text-zinc-200"
         />
         <Button
           type="submit"
           size="sm"
-          disabled={linking || targetIssue === null || !complaintOk}
+          disabled={linking || !complaintOk}
           className="h-8 bg-zinc-200 text-zinc-900 hover:bg-white"
         >
           {linking ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Link2 className="w-3.5 h-3.5 mr-1" />}
@@ -357,10 +343,10 @@ function GovPortalSection({
         {metadata && !linkOpen && (
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => setLinkOpen(true)}
             title={`Link a ${portalName} complaint that was filed by hand`}
-            className="h-8 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            className="h-8 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
           >
             <Link2 className="w-3.5 h-3.5 mr-1" />
             Link complaint
@@ -582,7 +568,6 @@ export default function HistoryPage() {
   const [actionFilter, setActionFilter] = useState<string | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<string | null>(null);
   const [reportedOnly, setReportedOnly] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [issueCache, setIssueCache] = useState<IssueCache>({});
   // Issue # search: the digits typed; an issue not in the list is loaded on its own
@@ -756,7 +741,7 @@ export default function HistoryPage() {
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h1 className="text-lg font-semibold text-zinc-200 mr-auto">
           All Issues{" "}
-          <span className="font-normal text-zinc-500">
+          <span className="text-sm font-normal text-zinc-500">
             · {filtered.length} reviewed actions{locality ? ` in ${localityName}` : ""}
           </span>
         </h1>
@@ -765,7 +750,7 @@ export default function HistoryPage() {
           <select
             value={locality}
             onChange={(e) => setLocality(e.target.value)}
-            className="h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-200"
+            className="h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200"
           >
             <option value="">All localities</option>
             {localities.map((l) => (
@@ -783,30 +768,13 @@ export default function HistoryPage() {
             placeholder="Issue #"
             inputMode="numeric"
             aria-label="Find issue by number"
-            className="h-8 w-28 border-zinc-700 bg-zinc-900 pl-7 text-sm text-zinc-200"
+            className="h-8 w-28 border-zinc-700 bg-zinc-900 pl-7 text-xs md:text-xs text-zinc-200"
           />
         </div>
-        {!linkOpen && (
-          <Button
-            onClick={() => setLinkOpen(true)}
-            variant="outline"
-            size="sm"
-            className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-          >
-            <Link2 className="w-3.5 h-3.5 mr-1" />
-            Link complaint
-          </Button>
-        )}
         <Button onClick={fetchHistory} variant="ghost" size="sm" className="text-zinc-400">
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
-
-      {linkOpen && (
-        <div className="mb-4">
-          <LinkComplaintForm onLinked={refreshIssue} onClose={() => setLinkOpen(false)} />
-        </div>
-      )}
 
       {/* Filters row */}
       <div className="flex flex-wrap items-center gap-4 mb-4">
