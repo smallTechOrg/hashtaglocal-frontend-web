@@ -34,6 +34,8 @@ export interface ReviewedAction {
   approved_by_username: string | null;
   /** The issue's complaints filed on a gov portal, oldest first; empty when none. */
   gov_portal_data?: GovPortalComplaint[];
+  /** The photo sent with this action (report, verification or resolution); null when none. */
+  media?: { url: string; url_thumbnail?: string | null } | null;
 }
 
 /** Mirrors IssueActionAdminResponseData from the backend */
