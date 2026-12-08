@@ -903,6 +903,21 @@ export default function HistoryPage() {
                   onClick={() => toggleRow(action)}
                   className="w-full flex items-center gap-3 text-left"
                 >
+                  {/* The action's photo */}
+                  {action.media?.url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={action.media.url_thumbnail ?? action.media.url}
+                      alt={`Issue ${action.issue_id} photo`}
+                      loading="lazy"
+                      className="h-12 w-12 flex-shrink-0 rounded-md object-cover bg-zinc-800"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-zinc-700 text-[10px] text-zinc-500">
+                      no media
+                    </div>
+                  )}
+
                   {/* Outcome icon */}
                   <div className="flex-shrink-0">
                     {approved ? (
