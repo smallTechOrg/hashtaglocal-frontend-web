@@ -282,7 +282,7 @@ function GovPortalSection({
             resetKey={`${issue.id}-${attempt}`}
             title={complaints.length > 0 ? `Report to ${portalName} again` : `Report to ${portalName}`}
             reportLabel={complaints.length > 0 ? "Report again" : `Report to ${portalName}`}
-            extraButtons={() => (
+            extraButtons={
               <Button
                 size="sm"
                 variant="outline"
@@ -292,7 +292,7 @@ function GovPortalSection({
               >
                 {trackingId !== null ? "Close" : "Cancel"}
               </Button>
-            )}
+            }
           />
         </div>
       )}
