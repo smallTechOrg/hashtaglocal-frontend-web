@@ -405,8 +405,14 @@ function PendingTab({
         .map((q) => [q.quiz_prompt_key as string, q.quiz_prompt_name ?? q.quiz_prompt_key]),
     ),
   ].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  // A choice whose quizzes are all gone (e.g. just approved) falls back to "All", so the
+  // dropdown never shows "All" while still hiding quizzes.
+  const activeHashtag = hashtagOptions.includes(hashtag) ? hashtag : "";
+  const activePrompt = promptOptions.some(([key]) => key === promptKey) ? promptKey : "";
   const shown = pending.filter(
-    (q) => (!hashtag || q.hashtag === hashtag) && (!promptKey || q.quiz_prompt_key === promptKey),
+    (q) =>
+      (!activeHashtag || q.hashtag === activeHashtag) &&
+      (!activePrompt || q.quiz_prompt_key === activePrompt),
   );
 
   async function approveAll() {
@@ -481,7 +487,7 @@ function PendingTab({
     <div>
       <div className="flex flex-wrap justify-end gap-2 mb-4">
         <select
-          value={hashtag}
+          value={activeHashtag}
           onChange={(e) => setHashtag(e.target.value)}
           aria-label="Filter by locality"
           className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
@@ -494,7 +500,7 @@ function PendingTab({
           ))}
         </select>
         <select
-          value={promptKey}
+          value={activePrompt}
           onChange={(e) => setPromptKey(e.target.value)}
           aria-label="Filter by prompt"
           className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
