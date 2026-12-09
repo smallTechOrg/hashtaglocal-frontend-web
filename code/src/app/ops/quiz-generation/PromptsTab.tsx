@@ -171,8 +171,6 @@ export default function PromptsTab() {
   const inRotation = generators.filter((p) => p.active).length;
   const current =
     generators.find((p) => p.key === selectedKey) ?? generators[0];
-  const decided = (p: QuizPrompt) =>
-    (p.stats?.admin_approved ?? 0) + (p.stats?.admin_rejected ?? 0);
 
   return (
     <div className="grid gap-4">
@@ -199,7 +197,6 @@ export default function PromptsTab() {
           <div className={`${CARD} overflow-hidden`}>
             {generators.map((p) => {
               const overall = p.stats?.overall_rate ?? null;
-              const enough = decided(p) >= data.min_decisions_for_best;
               return (
                 <button
                   key={p.key}
@@ -226,7 +223,7 @@ export default function PromptsTab() {
                   </span>
                   <span className="h-1.5 rounded-full bg-zinc-800 overflow-hidden block ring-1 ring-zinc-800">
                     <span
-                      className={`block h-full rounded-full ${enough && p.active ? "bg-emerald-500" : "bg-zinc-600"}`}
+                      className={`block h-full rounded-full ${p.active ? "bg-emerald-500" : "bg-zinc-600"}`}
                       style={{ width: `${(overall ?? 0) * 100}%` }}
                     />
                   </span>
@@ -250,7 +247,6 @@ export default function PromptsTab() {
           <PromptDetails
             prompt={current}
             isBest={data.best_prompt_key === current.key}
-            minDecisions={data.min_decisions_for_best}
             onToggleRotation={() => toggleRotation(current)}
             onEdit={() => setEditing(current)}
           />
@@ -454,18 +450,15 @@ function TopicBank({
 function PromptDetails({
   prompt: p,
   isBest,
-  minDecisions,
   onToggleRotation,
   onEdit,
 }: {
   prompt: QuizPrompt;
   isBest: boolean;
-  minDecisions: number;
   onToggleRotation: () => void;
   onEdit: () => void;
 }) {
   const stats = p.stats!;
-  const decided = stats.admin_approved + stats.admin_rejected;
   return (
     <div className={`${CARD} p-5 grid gap-4 min-w-0`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -482,11 +475,6 @@ function PromptDetails({
           {isBest && (
             <Badge className="bg-emerald-900/40 text-emerald-400 border border-emerald-800">
               <Trophy /> Best
-            </Badge>
-          )}
-          {decided < minDecisions && (
-            <Badge className="bg-zinc-800 text-zinc-400 border border-zinc-700">
-              Not enough data to rank
             </Badge>
           )}
         </div>

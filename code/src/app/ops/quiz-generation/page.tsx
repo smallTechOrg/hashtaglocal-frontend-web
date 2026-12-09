@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { AdminLocalityOption } from "../lib/types";
+import { utcToIst } from "../lib/quizTime";
+import { QuizPromptsOverview } from "../lib/quizPromptTypes";
 import {
   QueuedCount,
   QuizLocality,
@@ -21,6 +23,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import PromptsTab from "./PromptsTab";
 import ScheduledTab from "./ScheduledTab";
+import QuizPromptLabel from "./QuizPromptLabel";
 
 type Tab = "generate" | "pending" | "queued" | "scheduled" | "rejected" | "prompts";
 
@@ -390,16 +393,31 @@ function PendingTab({
   const [rejecting, setRejecting] = useState<QuizReviewItem | null>(null);
   // Quizzes whose rejection is in flight: the backend writes the replacement before it responds.
   const [regenerating, setRegenerating] = useState<Map<number, string>>(new Map());
+  const [hashtag, setHashtag] = useState("");
+  const [promptKey, setPromptKey] = useState("");
+
+  // Dropdown options come from the pending list, so each one has at least one quiz behind it.
+  const hashtagOptions = [...new Set(pending.map((q) => q.hashtag))].sort();
+  const promptOptions = [
+    ...new Map(
+      pending
+        .filter((q) => q.quiz_prompt_key)
+        .map((q) => [q.quiz_prompt_key as string, q.quiz_prompt_name ?? q.quiz_prompt_key]),
+    ),
+  ].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  const shown = pending.filter(
+    (q) => (!hashtag || q.hashtag === hashtag) && (!promptKey || q.quiz_prompt_key === promptKey),
+  );
 
   async function approveAll() {
-    // Only the quizzes on screen are approved. Anything generated after this list loaded stays pending.
+    // Only the quizzes on screen (after the filters) are approved. Anything else stays pending.
     setApproving(true);
     try {
       const approved = await readData<unknown[]>(
         await adminFetch(ADMIN_API.approveQuizzes, {
           method: "POST",
           headers: JSON_HEADERS,
-          body: JSON.stringify({ quiz_ids: pending.map((q) => q.id) }),
+          body: JSON.stringify({ quiz_ids: shown.map((q) => q.id) }),
         }),
       );
       toast.success(`${plural(approved.length, "quiz", "quizzes")} moved to Queued`);
@@ -453,16 +471,50 @@ function PendingTab({
     );
   }
 
-  const readyCount = pending.filter((q) => !regenerating.has(q.id)).length;
-  const byTag = pending.reduce<Record<string, number>>((acc, q) => {
+  const readyCount = shown.filter((q) => !regenerating.has(q.id)).length;
+  const byTag = shown.reduce<Record<string, number>>((acc, q) => {
     acc[q.hashtag] = (acc[q.hashtag] ?? 0) + 1;
     return acc;
   }, {});
 
   return (
     <div>
+      <div className="flex flex-wrap justify-end gap-2 mb-4">
+        <select
+          value={hashtag}
+          onChange={(e) => setHashtag(e.target.value)}
+          aria-label="Filter by locality"
+          className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+        >
+          <option value="">All localities</option>
+          {hashtagOptions.map((tag) => (
+            <option key={tag} value={tag}>
+              {tag}
+            </option>
+          ))}
+        </select>
+        <select
+          value={promptKey}
+          onChange={(e) => setPromptKey(e.target.value)}
+          aria-label="Filter by prompt"
+          className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+        >
+          <option value="">All prompts</option>
+          {promptOptions.map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="grid gap-4">
-        {pending.map((q) =>
+        {shown.length === 0 && (
+          <div className="rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-8 text-center text-zinc-400">
+            No pending quizzes match these filters.
+          </div>
+        )}
+        {shown.map((q) =>
           regenerating.has(q.id) ? (
             <div key={q.id} className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
               <div className="flex items-center gap-2.5 text-sm text-emerald-500">
@@ -519,7 +571,10 @@ function PendingTab({
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-900">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <span className="text-sm text-zinc-400">{plural(readyCount, "quiz", "quizzes")} pending review</span>
+          <span className="text-sm text-zinc-400">
+            {plural(readyCount, "quiz", "quizzes")} pending review
+            {shown.length < pending.length && ` (filtered from ${pending.length})`}
+          </span>
           <Button
             size="sm"
             disabled={readyCount === 0 || regenerating.size > 0}
@@ -535,7 +590,7 @@ function PendingTab({
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" className="bg-zinc-900 border border-zinc-800 rounded-xl w-full max-w-md p-5 grid gap-3.5">
             <h2 className="text-lg font-semibold text-zinc-100">
-              Approve {plural(pending.length, "quiz", "quizzes")}?
+              Approve {plural(shown.length, "quiz", "quizzes")}?
             </h2>
             <p className="text-sm text-zinc-400">
               These quizzes move to the queue. One is published per hashtag each day.
@@ -685,7 +740,12 @@ function QueuedTab() {
   const [quizzes, setQuizzes] = useState<QuizReviewItem[]>([]);
   const [loadingQuizzes, setLoadingQuizzes] = useState(true);
   const [hashtag, setHashtag] = useState("");
-  const shown = hashtag ? quizzes.filter((q) => q.hashtag === hashtag) : quizzes;
+  const [promptKey, setPromptKey] = useState("");
+  const prompts = useGeneratorPrompts();
+  const shown = quizzes.filter(
+    (q) => (!hashtag || q.hashtag === hashtag) && (!promptKey || q.quiz_prompt_key === promptKey),
+  );
+  const queuedByTag = Object.fromEntries(rows.map((r) => [r.hashtag, r.queued]));
 
   useEffect(() => {
     adminFetch(ADMIN_API.queuedCounts)
@@ -701,58 +761,29 @@ function QueuedTab() {
   }, []);
 
   return (
-    <div className="grid gap-4">
     <div className="rounded-lg border border-zinc-800 bg-zinc-900">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
         <h2 className="text-sm font-semibold text-zinc-200">Queued quizzes</h2>
-        <span className="text-sm text-zinc-400">One is published per hashtag each day at 8 AM</span>
-      </div>
-      {loading ? (
-        <p className="px-4 py-4 text-sm text-zinc-500">Loading…</p>
-      ) : (
-        // Capped height so the questions below stay in view with many hashtags.
-        <div className="max-h-64 overflow-auto [color-scheme:dark]">
-          <table className="w-full text-sm text-left">
-            <thead className="text-zinc-400">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Hashtag</th>
-                <th className="px-4 py-2.5 font-medium">Queued</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.locality_id} className="border-t border-zinc-800">
-                  <td className="px-4 py-2.5 text-zinc-100 font-semibold">{r.hashtag}</td>
-                  <td className="px-4 py-2.5">
-                    <QueueChip count={r.queued} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={hashtag}
+            onChange={(e) => setHashtag(e.target.value)}
+            aria-label="Filter by hashtag"
+            disabled={loading}
+            className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+          >
+            <option value="">All hashtags</option>
+            {/* The count per hashtag keeps empty queues (0) visible. */}
+            {rows.map((r) => (
+              <option key={r.locality_id} value={r.hashtag}>
+                {r.hashtag} ({r.queued})
+              </option>
+            ))}
+          </select>
+          <PromptFilter value={promptKey} onChange={setPromptKey} prompts={prompts} />
         </div>
-      )}
-    </div>
-
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
-        <h2 className="text-sm font-semibold text-zinc-200">
-          Queued questions{!loadingQuizzes && ` (${shown.length})`}
-        </h2>
-        <select
-          value={hashtag}
-          onChange={(e) => setHashtag(e.target.value)}
-          aria-label="Filter by hashtag"
-          className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
-        >
-          <option value="">All hashtags</option>
-          {rows.map((r) => (
-            <option key={r.locality_id} value={r.hashtag}>
-              {r.hashtag}
-            </option>
-          ))}
-        </select>
       </div>
+
       {loadingQuizzes ? (
         <p className="px-4 py-4 text-sm text-zinc-500">Loading…</p>
       ) : (
@@ -762,22 +793,31 @@ function QueuedTab() {
               <tr>
                 <th className="px-4 py-2.5 font-medium">Hashtag</th>
                 <th className="px-4 py-2.5 font-medium">Question</th>
-                <th className="px-4 py-2.5 font-medium">Answer</th>
+                <th className="px-4 py-2.5 font-medium">Queued</th>
+                <th className="px-4 py-2.5 font-medium">When (IST)</th>
               </tr>
             </thead>
             <tbody>
               {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-4 py-6 text-zinc-400">
-                    No queued questions.
+                  <td colSpan={4} className="px-4 py-6 text-zinc-400">
+                    No queued quizzes match these filters.
                   </td>
                 </tr>
               ) : (
                 shown.map((q) => (
                   <tr key={q.id} className="border-t border-zinc-800 align-top">
                     <td className="px-4 py-2.5 text-zinc-100 font-semibold">{q.hashtag}</td>
-                    <td className="px-4 py-2.5 text-zinc-200">{q.question}</td>
-                    <td className="px-4 py-2.5 text-emerald-400">{q.options[q.answer_option_index - 1]}</td>
+                    <td className="px-4 py-2.5 text-zinc-200">
+                      {q.question}
+                      <QuizOptionList quiz={q} />
+                      <QuizPromptLabel promptKey={q.quiz_prompt_key} promptName={q.quiz_prompt_name} className="mt-1.5" />
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {/* Total queued for this quiz's hashtag: red at 0, amber when low, green when healthy. */}
+                      <QueueChip count={queuedByTag[q.hashtag] ?? 0} label="Queued" />
+                    </td>
+                    <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">{utcToIst(q.reviewed_at)}</td>
                   </tr>
                 ))
               )}
@@ -786,7 +826,67 @@ function QueuedTab() {
         </div>
       )}
     </div>
-    </div>
+  );
+}
+
+/** Every generator prompt (newest version per key) as [key, name], for the prompt filters. */
+function useGeneratorPrompts(): [string, string][] {
+  const [prompts, setPrompts] = useState<[string, string][]>([]);
+  useEffect(() => {
+    adminFetch(ADMIN_API.quizPrompts)
+      .then((res) => readData<QuizPromptsOverview>(res))
+      .then((data) =>
+        setPrompts(
+          data.prompts
+            .map((p): [string, string] => [p.key, p.name])
+            .sort((a, b) => a[1].localeCompare(b[1])),
+        ),
+      )
+      .catch((e) => toast.error(errorText(e, "Could not load prompts")));
+  }, []);
+  return prompts;
+}
+
+function PromptFilter({
+  value,
+  onChange,
+  prompts,
+}: {
+  value: string;
+  onChange: (key: string) => void;
+  prompts: [string, string][];
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Filter by prompt"
+      className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
+    >
+      <option value="">All prompts</option>
+      {prompts.map(([key, name]) => (
+        <option key={key} value={key}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** A quiz's options A–D, the correct one in green with a tick. */
+function QuizOptionList({ quiz }: { quiz: QuizReviewItem }) {
+  return (
+    <ol className="mt-1.5 grid gap-x-4 gap-y-0.5 sm:grid-cols-2 text-sm">
+      {quiz.options.map((o, i) => {
+        const correct = i + 1 === quiz.answer_option_index;
+        return (
+          <li key={i} className={correct ? "text-emerald-400 font-semibold" : "text-zinc-400"}>
+            {String.fromCharCode(65 + i)}. {o}
+            {correct && " ✓"}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -802,9 +902,13 @@ function RejectedTab() {
   const [hashtag, setHashtag] = useState("");
   const [reason, setReason] = useState("");
   const [rejectedBy, setRejectedBy] = useState<"" | "ADMIN" | "LLM">("");
+  const [promptKey, setPromptKey] = useState("");
+  const prompts = useGeneratorPrompts();
   const [rows, setRows] = useState<QuizReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const shown = rows.filter((r) => !rejectedBy || rejectorOf(r) === rejectedBy);
+  const shown = rows.filter(
+    (r) => (!rejectedBy || rejectorOf(r) === rejectedBy) && (!promptKey || r.quiz_prompt_key === promptKey),
+  );
 
   useEffect(() => {
     adminFetch(ADMIN_API.quizLocalities)
@@ -863,6 +967,7 @@ function RejectedTab() {
               </option>
             ))}
           </select>
+          <PromptFilter value={promptKey} onChange={setPromptKey} prompts={prompts} />
         </div>
       </div>
 
@@ -877,7 +982,7 @@ function RejectedTab() {
                 <th className="px-4 py-2.5 font-medium">Question</th>
                 <th className="px-4 py-2.5 font-medium">Reason</th>
                 <th className="px-4 py-2.5 font-medium">Rejected by</th>
-                <th className="px-4 py-2.5 font-medium">When</th>
+                <th className="px-4 py-2.5 font-medium">When (IST)</th>
               </tr>
             </thead>
             <tbody>
@@ -893,7 +998,8 @@ function RejectedTab() {
                     <td className="px-4 py-2.5 text-zinc-100 font-semibold">{r.hashtag}</td>
                     <td className="px-4 py-2.5 text-zinc-200">
                       {r.question}
-                      <p className="text-sm text-zinc-400 mt-1">Answer: {r.options[r.answer_option_index - 1]}</p>
+                      <QuizOptionList quiz={r} />
+                      <QuizPromptLabel promptKey={r.quiz_prompt_key} promptName={r.quiz_prompt_name} className="mt-1.5" />
                     </td>
                     <td className="px-4 py-2.5">
                       <span className="text-xs font-medium px-2 py-px rounded-md border bg-red-900/40 text-red-400 border-red-800 whitespace-nowrap">
@@ -905,7 +1011,7 @@ function RejectedTab() {
                     </td>
                     <td className="px-4 py-2.5 text-zinc-300">{rejectorOf(r) === "LLM" ? "LLM" : "Admin"}</td>
                     <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">
-                      {(r.reviewed_at ?? r.created_at)?.slice(0, 16).replace("T", " ") ?? "—"}
+                      {utcToIst(r.reviewed_at ?? r.created_at)}
                     </td>
                   </tr>
                 ))

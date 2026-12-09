@@ -39,8 +39,6 @@ export interface QuizPromptsOverview {
   /** Newest version of every generator, best first. */
   prompts: QuizPrompt[];
   best_prompt_key: string | null;
-  /** Admin decisions a prompt needs before it can be called the best. */
-  min_decisions_for_best: number;
   evaluator: QuizPrompt | null;
 }
 

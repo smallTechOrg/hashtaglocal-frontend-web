@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { AdminLocalityOption, AdminQuiz } from "../lib/types";
+import { todayIst } from "../lib/quizTime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,14 +19,13 @@ import {
   CircleDashed,
 } from "lucide-react";
 import { toast } from "sonner";
-import AiPromptBox from "../components/AiPromptBox";
+import QuizPromptLabel from "./QuizPromptLabel";
 
 const QUESTION_MAX = 120;
 const OPTION_MAX = 60;
 
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+// Quizzes publish on IST dates, so "today" is the IST date, not the UTC one.
+const todayISO = todayIst;
 
 const EMPTY_FORM = {
   locality_id: "",
@@ -224,7 +224,6 @@ export default function ScheduledTab() {
 
   return (
     <div>
-      <AiPromptBox promptKey="QUIZ_EXPLANATION" />
       {/* Header */}
       <div className="flex flex-wrap items-center gap-3 mb-5">
         <div className="mr-auto">
@@ -425,6 +424,11 @@ export default function ScheduledTab() {
                           <p className="text-xs text-zinc-600 truncate" title={quiz.options.join(" | ")}>
                             {quiz.options.join(" | ")}
                           </p>
+                          <QuizPromptLabel
+                            promptKey={quiz.quiz_prompt_key}
+                            promptName={quiz.quiz_prompt_name}
+                            className="mt-0.5"
+                          />
                         </>
                       ) : (
                         <span className="text-zinc-600 italic text-xs">No quiz yet</span>
