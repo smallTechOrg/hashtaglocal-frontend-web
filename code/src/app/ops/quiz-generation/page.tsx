@@ -9,6 +9,7 @@ import { ADMIN_API } from "../lib/constants";
 import { AdminLocalityOption } from "../lib/types";
 import {
   QueuedCount,
+  QuizLocality,
   QuizRejectReason,
   QuizRejectSubReason,
   QuizReviewItem,
@@ -52,6 +53,28 @@ function errorText(e: unknown, fallback: string): string {
 
 /** How many hashtags are generated at the same time. */
 const GENERATE_PARALLEL = 4;
+
+/** Where this browser remembers which hashtags are ticked on the Generate tab. */
+const SELECTION_KEY = "ops.quizGeneration.selectedHashtags";
+
+/** The remembered ticks, limited to hashtags that are listed now, so a stale one never comes back. */
+function restoreSelection(listed: QuizLocality[]): Set<string> {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(SELECTION_KEY) ?? "[]");
+    if (!Array.isArray(saved)) return new Set();
+    return new Set(listed.map((l) => l.hashtag).filter((tag) => saved.includes(tag)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSelection(selected: Set<string>) {
+  try {
+    window.localStorage.setItem(SELECTION_KEY, JSON.stringify([...selected]));
+  } catch {
+    // Storage blocked or full: the ticks just are not remembered.
+  }
+}
 
 function reasonLabel(value: QuizRejectReason | null): string {
   return REJECT_REASONS.find((r) => r.value === value)?.label ?? "";
@@ -150,9 +173,11 @@ export default function QuizGenerationPage() {
 /* ───────────── Generate ───────────── */
 
 function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> }) {
-  const [localities, setLocalities] = useState<AdminLocalityOption[]>([]);
+  const [localities, setLocalities] = useState<QuizLocality[]>([]);
   const [queued, setQueued] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // False until the remembered ticks are read, so an empty start never overwrites them.
+  const [restored, setRestored] = useState(false);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<{ kind: "run" | "fail"; text: string }[]>([]);
 
@@ -164,22 +189,73 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
   }, []);
 
   useEffect(() => {
-    adminFetch(ADMIN_API.quizLocalities)
-      .then((res) => readData<AdminLocalityOption[]>(res))
-      .then(setLocalities)
+    adminFetch(ADMIN_API.generationLocalities)
+      .then((res) => readData<QuizLocality[]>(res))
+      .then((list) => {
+        setLocalities(list);
+        setSelected(restoreSelection(list));
+        setRestored(true);
+      })
       .catch((e) => toast.error(errorText(e, "Could not load hashtags")));
     loadQueued();
   }, [loadQueued]);
 
-  const allSelected = localities.length > 0 && selected.size === localities.length;
+  useEffect(() => {
+    if (restored) saveSelection(selected);
+  }, [selected, restored]);
 
-  function toggle(tag: string) {
+  const activeTags = localities.filter((l) => l.active).map((l) => l.hashtag);
+  const inactive = localities.filter((l) => !l.active);
+  // On when every active hashtag is ticked.
+  const allActiveSelected = activeTags.length > 0 && activeTags.every((tag) => selected.has(tag));
+
+  // Any ticked hashtag is generated, active or not.
+  function toggle(l: QuizLocality) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(tag)) next.delete(tag);
-      else next.add(tag);
+      if (next.has(l.hashtag)) next.delete(l.hashtag);
+      else next.add(l.hashtag);
       return next;
     });
+  }
+
+  // Turning it on ticks every active hashtag; off clears only those. Ticked not-active ones stay.
+  function toggleAllActive() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const tag of activeTags) {
+        if (allActiveSelected) next.delete(tag);
+        else next.add(tag);
+      }
+      return next;
+    });
+  }
+
+  function row(l: QuizLocality) {
+    return (
+      <label
+        key={l.id}
+        className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800 last:border-b-0 cursor-pointer"
+      >
+        <input
+          type="checkbox"
+          checked={selected.has(l.hashtag)}
+          onChange={() => toggle(l)}
+          disabled={running}
+          className="w-[18px] h-[18px] accent-emerald-600"
+        />
+        <span className={`font-semibold flex-1 min-w-0 truncate ${l.active ? "text-zinc-100" : "text-zinc-400"}`}>
+          {l.hashtag}
+        </span>
+        {l.active ? (
+          <QueueChip count={queued[l.hashtag] ?? 0} label="Queued" />
+        ) : (
+          <span className="text-xs px-2 py-px rounded-md border border-zinc-700 bg-zinc-800 text-zinc-400 whitespace-nowrap">
+            No users
+          </span>
+        )}
+      </label>
+    );
   }
 
   async function generate() {
@@ -225,24 +301,24 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
     <div className="rounded-lg border border-zinc-800 bg-zinc-900">
       <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
         <h2 className="text-sm font-semibold text-zinc-200">Select hashtags</h2>
-        {/* On only when every hashtag is selected. Turning it on selects all; off clears all. */}
+        {/* On when every active hashtag is ticked. */}
         <button
           type="button"
           role="switch"
-          aria-checked={allSelected}
-          onClick={() => setSelected(allSelected ? new Set() : new Set(localities.map((l) => l.hashtag)))}
-          disabled={running || localities.length === 0}
+          aria-checked={allActiveSelected}
+          onClick={toggleAllActive}
+          disabled={running || activeTags.length === 0}
           className="flex items-center gap-2 text-sm text-zinc-300 disabled:opacity-40"
         >
-          Select all
+          Select all active
           <span
             className={`relative inline-block w-9 h-5 rounded-full transition-colors ${
-              allSelected ? "bg-emerald-600" : "bg-zinc-600"
+              allActiveSelected ? "bg-emerald-600" : "bg-zinc-600"
             }`}
           >
             <span
               className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                allSelected ? "translate-x-4" : ""
+                allActiveSelected ? "translate-x-4" : ""
               }`}
             />
           </span>
@@ -250,22 +326,20 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
       </div>
 
       <div>
-        {localities.map((l) => (
-          <label
-            key={l.id}
-            className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800 last:border-b-0 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              checked={selected.has(l.hashtag)}
-              onChange={() => toggle(l.hashtag)}
-              disabled={running}
-              className="w-[18px] h-[18px] accent-emerald-600"
-            />
-            <span className="font-semibold text-zinc-100 flex-1 min-w-0 truncate">{l.hashtag}</span>
-            <QueueChip count={queued[l.hashtag] ?? 0} label="Queued" />
-          </label>
-        ))}
+        <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
+          <span className="font-semibold tracking-wide text-zinc-400">ACTIVE · {activeTags.length}</span>
+          <span className="ml-2">has saved users</span>
+        </div>
+        {localities.filter((l) => l.active).map(row)}
+        {inactive.length > 0 && (
+          <>
+            <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
+              <span className="font-semibold tracking-wide text-zinc-400">NOT ACTIVE · {inactive.length}</span>
+              <span className="ml-2">no saved users yet</span>
+            </div>
+            {inactive.map(row)}
+          </>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 border-t border-zinc-800">

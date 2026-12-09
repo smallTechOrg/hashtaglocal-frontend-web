@@ -69,6 +69,14 @@ export interface QuizReviewItem {
   reviewed_at: string | null;
 }
 
+/** A locality on the Generate tab. Active = at least one user saved it. */
+export interface QuizLocality {
+  id: number;
+  name: string;
+  hashtag: string;
+  active: boolean;
+}
+
 /** Queued quizzes for one saved-user locality. */
 export interface QueuedCount {
   locality_id: number;
