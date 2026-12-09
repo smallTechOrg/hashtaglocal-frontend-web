@@ -6,12 +6,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
+import { API_PATHS } from "../../constants/api";
 import { AdminLocalityOption } from "../lib/types";
 import { utcToIst } from "../lib/quizTime";
 import { QuizPromptsOverview } from "../lib/quizPromptTypes";
 import {
   QueuedCount,
-  QuizLocality,
   QuizRejectReason,
   QuizRejectSubReason,
   QuizReviewItem,
@@ -60,23 +60,29 @@ const GENERATE_PARALLEL = 4;
 /** Where this browser remembers which hashtags are ticked on the Generate tab. */
 const SELECTION_KEY = "ops.quizGeneration.selectedHashtags";
 
-/** The remembered ticks, limited to hashtags that are listed now, so a stale one never comes back. */
-function restoreSelection(listed: QuizLocality[]): Set<string> {
+/** Where this browser remembers the hashtags added to the generation list from "All hashtags". */
+const ADDED_KEY = "ops.quizGeneration.addedHashtags";
+
+/** A list of hashtags saved in this browser; empty when missing or unreadable. */
+function readSaved(key: string): string[] {
   try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(SELECTION_KEY) ?? "[]");
-    if (!Array.isArray(saved)) return new Set();
-    return new Set(listed.map((l) => l.hashtag).filter((tag) => saved.includes(tag)));
+    const saved: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((tag): tag is string => typeof tag === "string") : [];
   } catch {
-    return new Set();
+    return [];
   }
 }
 
-function saveSelection(selected: Set<string>) {
+function writeSaved(key: string, tags: Set<string>) {
   try {
-    window.localStorage.setItem(SELECTION_KEY, JSON.stringify([...selected]));
+    window.localStorage.setItem(key, JSON.stringify([...tags]));
   } catch {
-    // Storage blocked or full: the ticks just are not remembered.
+    // Storage blocked or full: the list just is not remembered.
   }
+}
+
+function byHashtag(a: { hashtag: string }, b: { hashtag: string }): number {
+  return a.hashtag.localeCompare(b.hashtag);
 }
 
 function reasonLabel(value: QuizRejectReason | null): string {
@@ -176,10 +182,16 @@ export default function QuizGenerationPage() {
 /* ───────────── Generate ───────────── */
 
 function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> }) {
-  const [localities, setLocalities] = useState<QuizLocality[]>([]);
+  // Hashtags with saved users (active). They are always in the generation list.
+  const [active, setActive] = useState<AdminLocalityOption[]>([]);
+  // Every hashtag in HashtagLocal; null when it could not be loaded.
+  const [all, setAll] = useState<AdminLocalityOption[] | null>([]);
+  // Hashtags without saved users that ops added to the generation list, kept in this browser.
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
   const [queued, setQueued] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // False until the remembered ticks are read, so an empty start never overwrites them.
+  // False until the remembered lists are read, so an empty start never overwrites them.
   const [restored, setRestored] = useState(false);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<{ kind: "run" | "fail"; text: string }[]>([]);
@@ -192,11 +204,32 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
   }, []);
 
   useEffect(() => {
-    adminFetch(ADMIN_API.generationLocalities)
-      .then((res) => readData<QuizLocality[]>(res))
-      .then((list) => {
-        setLocalities(list);
-        setSelected(restoreSelection(list));
+    // The full list is the public localities API (the map's), so no admin API is needed for it.
+    const everyLocality = fetch(API_PATHS.polygons)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<AdminLocalityOption[]>;
+      })
+      .then((list) => list.map(({ id, name, hashtag }) => ({ id, name, hashtag })))
+      .catch((e) => {
+        toast.error(errorText(e, "Could not load all hashtags"));
+        return null;
+      });
+
+    Promise.all([adminFetch(ADMIN_API.quizLocalities).then((res) => readData<AdminLocalityOption[]>(res)), everyLocality])
+      .then(([saved, every]) => {
+        const activeTags = new Set(saved.map((l) => l.hashtag));
+        const listed = every && new Set(every.map((l) => l.hashtag));
+        // An added hashtag that became active, or is no longer listed, drops out of "added".
+        // If the full list failed to load, keep the added ones as they are.
+        const addedTags = new Set(
+          readSaved(ADDED_KEY).filter((tag) => !activeTags.has(tag) && (!listed || listed.has(tag))),
+        );
+        setActive([...saved].sort(byHashtag));
+        setAll(every && [...every].sort(byHashtag));
+        setAdded(addedTags);
+        // Only ticks for hashtags in the generation list come back, so a stale one never does.
+        setSelected(new Set(readSaved(SELECTION_KEY).filter((tag) => activeTags.has(tag) || addedTags.has(tag))));
         setRestored(true);
       })
       .catch((e) => toast.error(errorText(e, "Could not load hashtags")));
@@ -204,25 +237,57 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
   }, [loadQueued]);
 
   useEffect(() => {
-    if (restored) saveSelection(selected);
-  }, [selected, restored]);
+    if (!restored) return;
+    writeSaved(SELECTION_KEY, selected);
+    writeSaved(ADDED_KEY, added);
+  }, [selected, added, restored]);
 
-  const activeTags = localities.filter((l) => l.active).map((l) => l.hashtag);
-  const inactive = localities.filter((l) => !l.active);
+  const activeTags = active.map((l) => l.hashtag);
+  const addedTags = [...added].sort();
+  // The generation list: active hashtags, then the added ones.
+  const generationTags = [...activeTags, ...addedTags];
   // On when every active hashtag is ticked.
   const allActiveSelected = activeTags.length > 0 && activeTags.every((tag) => selected.has(tag));
 
-  // Any ticked hashtag is generated, active or not.
-  function toggle(l: QuizLocality) {
+  // "All hashtags": the ones not already in the generation list, matching the search.
+  const query = search.trim().toLowerCase().replace(/^#/, "");
+  const available = (all ?? []).filter(
+    (l) =>
+      !activeTags.includes(l.hashtag) &&
+      !added.has(l.hashtag) &&
+      (!query || l.hashtag.toLowerCase().includes(query) || l.name?.toLowerCase().includes(query)),
+  );
+
+  // Any ticked hashtag is generated, active or added.
+  function toggle(tag: string) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(l.hashtag)) next.delete(l.hashtag);
-      else next.add(l.hashtag);
+      if (next.has(tag)) next.delete(tag);
+      else next.add(tag);
       return next;
     });
   }
 
-  // Turning it on ticks every active hashtag; off clears only those. Ticked not-active ones stay.
+  // Adding a hashtag also ticks it: it was added to be generated.
+  function add(tag: string) {
+    setAdded((prev) => new Set(prev).add(tag));
+    setSelected((prev) => new Set(prev).add(tag));
+  }
+
+  function remove(tag: string) {
+    setAdded((prev) => {
+      const next = new Set(prev);
+      next.delete(tag);
+      return next;
+    });
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(tag);
+      return next;
+    });
+  }
+
+  // Turning it on ticks every active hashtag; off clears only those. Ticked added ones stay.
   function toggleAllActive() {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -234,35 +299,44 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
     });
   }
 
-  function row(l: QuizLocality) {
+  function row(tag: string, isActive: boolean) {
     return (
       <label
-        key={l.id}
+        key={tag}
         className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800 last:border-b-0 cursor-pointer"
       >
         <input
           type="checkbox"
-          checked={selected.has(l.hashtag)}
-          onChange={() => toggle(l)}
+          checked={selected.has(tag)}
+          onChange={() => toggle(tag)}
           disabled={running}
           className="w-[18px] h-[18px] accent-emerald-600"
         />
-        <span className={`font-semibold flex-1 min-w-0 truncate ${l.active ? "text-zinc-100" : "text-zinc-400"}`}>
-          {l.hashtag}
+        <span className={`font-semibold flex-1 min-w-0 truncate ${isActive ? "text-zinc-100" : "text-zinc-400"}`}>
+          {tag}
         </span>
-        {l.active ? (
-          <QueueChip count={queued[l.hashtag] ?? 0} label="Queued" />
+        {isActive ? (
+          <QueueChip count={queued[tag] ?? 0} label="Queued" />
         ) : (
-          <span className="text-xs px-2 py-px rounded-md border border-zinc-700 bg-zinc-800 text-zinc-400 whitespace-nowrap">
-            No users
-          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              // Inside the label: keep the click from also toggling the checkbox.
+              e.preventDefault();
+              remove(tag);
+            }}
+            disabled={running}
+            className="text-xs px-2 py-px rounded-md border border-zinc-700 bg-zinc-800 text-zinc-300 hover:text-white whitespace-nowrap disabled:opacity-40"
+          >
+            Remove
+          </button>
         )}
       </label>
     );
   }
 
   async function generate() {
-    const targets = localities.filter((l) => selected.has(l.hashtag)).map((l) => l.hashtag);
+    const targets = generationTags.filter((tag) => selected.has(tag));
     setRunning(true);
     let done = 0;
     let created = 0;
@@ -301,78 +375,126 @@ function GenerateTab({ onGenerated }: { onGenerated: () => void | Promise<void> 
   }
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900">
-      <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
-        <h2 className="text-sm font-semibold text-zinc-200">Select hashtags</h2>
-        {/* On when every active hashtag is ticked. */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={allActiveSelected}
-          onClick={toggleAllActive}
-          disabled={running || activeTags.length === 0}
-          className="flex items-center gap-2 text-sm text-zinc-300 disabled:opacity-40"
-        >
-          Select all active
-          <span
-            className={`relative inline-block w-9 h-5 rounded-full transition-colors ${
-              allActiveSelected ? "bg-emerald-600" : "bg-zinc-600"
-            }`}
+    <div className="grid gap-4">
+      <div className="rounded-lg border border-zinc-800 bg-zinc-900">
+        <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
+          <h2 className="text-sm font-semibold text-zinc-200">Select hashtags</h2>
+          {/* On when every active hashtag is ticked. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allActiveSelected}
+            onClick={toggleAllActive}
+            disabled={running || activeTags.length === 0}
+            className="flex items-center gap-2 text-sm text-zinc-300 disabled:opacity-40"
           >
+            Select all active
             <span
-              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                allActiveSelected ? "translate-x-4" : ""
+              className={`relative inline-block w-9 h-5 rounded-full transition-colors ${
+                allActiveSelected ? "bg-emerald-600" : "bg-zinc-600"
               }`}
-            />
-          </span>
-        </button>
-      </div>
-
-      <div>
-        <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
-          <span className="font-semibold tracking-wide text-zinc-400">ACTIVE · {activeTags.length}</span>
-          <span className="ml-2">has saved users</span>
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                  allActiveSelected ? "translate-x-4" : ""
+                }`}
+              />
+            </span>
+          </button>
         </div>
-        {localities.filter((l) => l.active).map(row)}
-        {inactive.length > 0 && (
-          <>
-            <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
-              <span className="font-semibold tracking-wide text-zinc-400">NOT ACTIVE · {inactive.length}</span>
-              <span className="ml-2">no saved users yet</span>
-            </div>
-            {inactive.map(row)}
-          </>
+
+        <div>
+          <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
+            <span className="font-semibold tracking-wide text-zinc-400">ACTIVE · {activeTags.length}</span>
+            <span className="ml-2">has saved users</span>
+          </div>
+          {activeTags.map((tag) => row(tag, true))}
+          {addedTags.length > 0 && (
+            <>
+              <div className="px-4 py-2 border-b border-zinc-800 bg-zinc-950/60 text-xs text-zinc-500">
+                <span className="font-semibold tracking-wide text-zinc-400">ADDED · {addedTags.length}</span>
+                <span className="ml-2">no saved users yet, added from All hashtags</span>
+              </div>
+              {addedTags.map((tag) => row(tag, false))}
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 border-t border-zinc-800">
+          <span className="text-sm text-zinc-400">
+            {plural(selected.size, "hashtag", "hashtags")} selected · 1 quiz each
+          </span>
+          <Button
+            onClick={generate}
+            disabled={running || selected.size === 0}
+            className="bg-emerald-700 hover:bg-emerald-600 text-white h-8 text-sm disabled:opacity-40"
+          >
+            {running && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
+            Generate quizzes
+          </Button>
+        </div>
+
+        {status.length > 0 && (
+          <div className="px-4 pb-3.5 grid gap-1.5">
+            {status.map((s, i) => (
+              <p
+                key={i}
+                className={`text-sm rounded-lg px-3 py-2 ${
+                  s.kind === "fail" ? "bg-red-900/40 text-red-400" : "bg-emerald-900/40 text-emerald-400"
+                }`}
+              >
+                {s.text}
+              </p>
+            ))}
+          </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 border-t border-zinc-800">
-        <span className="text-sm text-zinc-400">
-          {plural(selected.size, "hashtag", "hashtags")} selected · 1 quiz each
-        </span>
-        <Button
-          onClick={generate}
-          disabled={running || selected.size === 0}
-          className="bg-emerald-700 hover:bg-emerald-600 text-white h-8 text-sm disabled:opacity-40"
-        >
-          {running && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
-          Generate quizzes
-        </Button>
-      </div>
-
-      {status.length > 0 && (
-        <div className="px-4 pb-3.5 grid gap-1.5">
-          {status.map((s, i) => (
-            <p
-              key={i}
-              className={`text-sm rounded-lg px-3 py-2 ${
-                s.kind === "fail" ? "bg-red-900/40 text-red-400" : "bg-emerald-900/40 text-emerald-400"
-              }`}
-            >
-              {s.text}
-            </p>
-          ))}
+      {/* Every hashtag in HashtagLocal; Add puts one in the generation list above. */}
+      <div className="rounded-lg border border-zinc-800 bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-zinc-800">
+          <h2 className="text-sm font-semibold text-zinc-200">
+            All hashtags
+            {all && <span className="ml-2 font-normal text-zinc-500">{available.length} not in the list</span>}
+          </h2>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search hashtags"
+            aria-label="Search hashtags"
+            className="h-8 w-56 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200 placeholder:text-zinc-500"
+          />
         </div>
-      )}
+        {all === null ? (
+          <p className="px-4 py-4 text-sm text-zinc-500">Could not load all hashtags.</p>
+        ) : available.length === 0 ? (
+          <p className="px-4 py-4 text-sm text-zinc-500">
+            {query ? "No hashtags match." : "Every hashtag is already in the list."}
+          </p>
+        ) : (
+          // Capped height: there can be many hashtags, so the list scrolls.
+          <div className="max-h-96 overflow-y-auto">
+            {available.map((l) => (
+              <div
+                key={l.hashtag}
+                className="flex items-center gap-3 px-4 py-2.5 border-b border-zinc-800 last:border-b-0"
+              >
+                <span className="font-semibold text-zinc-300 min-w-0 truncate">{l.hashtag}</span>
+                {l.name && <span className="text-sm text-zinc-500 flex-1 min-w-0 truncate">{l.name}</span>}
+                <button
+                  type="button"
+                  onClick={() => add(l.hashtag)}
+                  disabled={running}
+                  className="ml-auto text-xs px-2 py-px rounded-md border border-emerald-800 bg-emerald-900/40 text-emerald-400 hover:text-emerald-300 whitespace-nowrap disabled:opacity-40"
+                >
+                  Add
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -940,12 +1062,12 @@ function RejectedTab() {
           <select
             value={rejectedBy}
             onChange={(e) => setRejectedBy(e.target.value as "" | "ADMIN" | "LLM")}
-            aria-label="Filter by who rejected"
+            aria-label="Filter by reviewer"
             className="h-8 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-200"
           >
-            <option value="">Admin and LLM</option>
-            <option value="ADMIN">Rejected by admin</option>
-            <option value="LLM">Rejected by LLM</option>
+            <option value="">All reviewers</option>
+            <option value="LLM">AI</option>
+            <option value="ADMIN">Human</option>
           </select>
           <select
             value={hashtag}
@@ -1015,7 +1137,7 @@ function RejectedTab() {
                       </span>
                       {r.rejection_note && <p className="text-sm text-zinc-400 mt-1">{r.rejection_note}</p>}
                     </td>
-                    <td className="px-4 py-2.5 text-zinc-300">{rejectorOf(r) === "LLM" ? "LLM" : "Admin"}</td>
+                    <td className="px-4 py-2.5 text-zinc-300">{rejectorOf(r) === "LLM" ? "AI" : "Human"}</td>
                     <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">
                       {utcToIst(r.reviewed_at ?? r.created_at)}
                     </td>

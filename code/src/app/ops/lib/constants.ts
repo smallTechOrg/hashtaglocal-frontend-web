@@ -150,9 +150,6 @@ export const ADMIN_API = {
   /** Approved quizzes waiting to be published */
   queuedQuizzes: `${BASE_URL}/admin/quiz/queued`,
 
-  /** Every locality for the Generate tab, with whether any user saved it (active) */
-  generationLocalities: `${BASE_URL}/admin/quiz/generation-localities`,
-
   /** Queued quiz count per hashtag (0 when none) */
   queuedCounts: `${BASE_URL}/admin/quiz/queued-counts`,
 
