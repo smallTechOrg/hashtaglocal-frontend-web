@@ -13,16 +13,7 @@ import {
 } from "../lib/quizPromptTypes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  AlertTriangle,
-  Eye,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-  Trophy,
-  X,
-} from "lucide-react";
+import { Eye, Loader2, Pencil, Plus, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -174,29 +165,6 @@ export default function PromptsTab() {
     }
   }
 
-  async function deletePrompt(p: QuizPrompt) {
-    if (p.active && data!.prompts.filter((x) => x.active).length === 1) {
-      toast.error("Keep at least one prompt in rotation");
-      return;
-    }
-    if (
-      !window.confirm(
-        `Delete ${p.name}? It leaves the rotation and this list. Quizzes it wrote are kept.`,
-      )
-    )
-      return;
-    try {
-      await readData(
-        await adminFetch(ADMIN_API.quizPrompt(p.key), { method: "DELETE" }),
-      );
-      toast.success(`${p.name} deleted`);
-      setSelectedKey(null);
-      await load();
-    } catch (e) {
-      toast.error(errorText(e, "Could not delete the prompt"));
-    }
-  }
-
   if (!data) return <p className="text-sm text-zinc-500">Loading…</p>;
 
   const generators = data.prompts;
@@ -210,9 +178,8 @@ export default function PromptsTab() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
-          {inRotation === 0
-            ? "No prompt in rotation · quizzes are written with the built-in prompt"
-            : `${inRotation} ${inRotation === 1 ? "prompt" : "prompts"} in rotation · each is picked once, in random order, before a new cycle starts`}
+          {inRotation} {inRotation === 1 ? "prompt" : "prompts"} in rotation ·
+          each locality gets one it has not had in its last quizzes, at random
         </p>
         <Button
           onClick={() => setEditing("new")}
@@ -266,13 +233,7 @@ export default function PromptsTab() {
                   <span className="text-xs text-zinc-500">
                     {addOnSummary(p.prompt_text)} · {p.stats?.generated ?? 0}{" "}
                     generated
-                    {!p.active && !p.auto_removed && " · off"}
-                    {p.auto_removed && (
-                      <span className="text-amber-400">
-                        {" "}
-                        · removed: unreadable replies
-                      </span>
-                    )}
+                    {!p.active && " · off"}
                   </span>
                 </button>
               );
@@ -292,7 +253,6 @@ export default function PromptsTab() {
             minDecisions={data.min_decisions_for_best}
             onToggleRotation={() => toggleRotation(current)}
             onEdit={() => setEditing(current)}
-            onDelete={() => deletePrompt(current)}
           />
         </div>
       )}
@@ -497,14 +457,12 @@ function PromptDetails({
   minDecisions,
   onToggleRotation,
   onEdit,
-  onDelete,
 }: {
   prompt: QuizPrompt;
   isBest: boolean;
   minDecisions: number;
   onToggleRotation: () => void;
   onEdit: () => void;
-  onDelete: () => void;
 }) {
   const stats = p.stats!;
   const decided = stats.admin_approved + stats.admin_rejected;
@@ -543,14 +501,6 @@ function PromptDetails({
           </Button>
           <Button
             size="sm"
-            variant="ghost"
-            onClick={onDelete}
-            className="text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
-          >
-            <Trash2 className="w-3 h-3" /> Delete
-          </Button>
-          <Button
-            size="sm"
             onClick={onEdit}
             className="bg-emerald-700 hover:bg-emerald-600 text-white"
           >
@@ -558,16 +508,6 @@ function PromptDetails({
           </Button>
         </div>
       </div>
-      {p.auto_removed && (
-        <p
-          role="status"
-          className="flex items-start gap-2 rounded-md border border-amber-800 bg-amber-900/30 px-3 py-2 text-sm text-amber-300"
-        >
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          Removed from rotation automatically: 3 replies in a row could not be
-          read as a quiz. Fix the prompt, then add it back.
-        </p>
-      )}
       <div className="grid gap-3 grid-cols-2 xl:grid-cols-4">
         <Tile
           label="Generated"
@@ -577,7 +517,7 @@ function PromptDetails({
         <Tile
           label="LLM approve rate"
           value={pct(stats.llm_approve_rate)}
-          note={`${stats.llm_approved} approved · ${stats.llm_rejected} rejected${stats.unreadable > 0 ? ` · ${stats.unreadable} unreadable` : ""}`}
+          note={`${stats.llm_approved} approved · ${stats.llm_rejected} rejected`}
         />
         <Tile
           label="Admin approve rate"
@@ -590,7 +530,7 @@ function PromptDetails({
           note="waiting for admin"
         />
       </div>
-      <RejectionReasons promptId={p.id} />
+      <RejectionReasons promptKey={p.key} />
       <pre className="max-h-72 overflow-y-auto text-sm text-zinc-200 whitespace-pre-wrap leading-relaxed bg-zinc-800 rounded-md px-3 py-2.5 border border-zinc-700">
         {p.prompt_text}
       </pre>
@@ -599,14 +539,14 @@ function PromptDetails({
   );
 }
 
-/** "Why the LLM rejected" and "Why admins rejected" for one prompt version. */
-function RejectionReasons({ promptId }: { promptId: number }) {
+/** "Why the LLM rejected" and "Why admins rejected" for one prompt, all its revisions together. */
+function RejectionReasons({ promptKey }: { promptKey: string }) {
   const [rows, setRows] = useState<QuizRejectionReason[] | null>(null);
 
   useEffect(() => {
     let current = true;
     setRows(null);
-    adminFetch(ADMIN_API.quizPromptRejections(promptId))
+    adminFetch(ADMIN_API.quizPromptRejections(promptKey))
       .then((res) => readData<QuizRejectionReason[]>(res))
       .then((data) => current && setRows(data))
       .catch(
@@ -617,7 +557,7 @@ function RejectionReasons({ promptId }: { promptId: number }) {
     return () => {
       current = false;
     };
-  }, [promptId]);
+  }, [promptKey]);
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -665,7 +605,7 @@ function Reasons({
   );
 }
 
-/** The earlier versions of a prompt, with how each did. Only shown once it has been edited. */
+/** The earlier revisions of a prompt. Only shown once it has been edited. The figures above cover all of them. */
 function VersionHistory({
   promptKey,
   currentId,
@@ -692,12 +632,10 @@ function VersionHistory({
   if (versions.length === 0) return null;
   return (
     <div className="text-sm text-zinc-400">
-      {versions.map((v) => (
-        <p key={v.id}>
-          Revision {v.version}: {v.stats?.generated ?? 0} generated,{" "}
-          {pct(v.stats?.overall_rate)} overall
-        </p>
-      ))}
+      <p>
+        Earlier revisions: {versions.map((v) => v.version).join(", ")}. The
+        figures above cover all revisions.
+      </p>
     </div>
   );
 }
@@ -910,8 +848,9 @@ function EditDialog({
         )}
         {newVersion && (
           <p className="text-xs text-amber-400">
-            Saving creates revision {prompt!.version + 1}. Its figures start
-            from zero, and revision {prompt!.version} stays in history.
+            Saving creates revision {prompt!.version + 1}. Its figures carry
+            on from the earlier revisions, and revision {prompt!.version} stays
+            in history.
           </p>
         )}
         <div className="flex justify-end gap-2">

@@ -158,8 +158,7 @@ export const ADMIN_API = {
   /** GET: the Prompts tab data. POST: create a generator prompt (body: { name, description, prompt_text }) */
   quizPrompts: `${BASE_URL}/admin/quiz-prompts`,
 
-  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version.
-   *  DELETE: delete a generator prompt (leaves the rotation and the list; its quizzes are kept) */
+  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version */
   quizPrompt: (key: string) => `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}`,
 
   /** GET: every version of a prompt, newest first */
@@ -170,9 +169,9 @@ export const ADMIN_API = {
   quizPromptRotation: (key: string) =>
     `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/rotation`,
 
-  /** GET: why one prompt version's quizzes were rejected, by the evaluator and by admins */
-  quizPromptRejections: (promptId: number) =>
-    `${BASE_URL}/admin/quiz-prompts/versions/${promptId}/rejections`,
+  /** GET: why one prompt's quizzes were rejected (all its versions), by the evaluator and by admins */
+  quizPromptRejections: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/rejections`,
 
   // ---- City bulletin: bulletins (weather + editable AI summary) ----
 

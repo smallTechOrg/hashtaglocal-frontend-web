@@ -54,9 +54,9 @@ export interface QuizReviewItem {
   answer_option_index: number;
   explanation: string | null;
   /** The prompt version that wrote the quiz; null for hand-entered quizzes. */
-  quiz_prompt_id: number | null;
+  /** The prompt that wrote the quiz; null for hand-entered quizzes. */
+  quiz_prompt_key: string | null;
   quiz_prompt_name: string | null;
-  quiz_prompt_version: number | null;
   /** When the quiz was written. */
   created_at?: string | null;
   status: QuizReviewStatus | null;

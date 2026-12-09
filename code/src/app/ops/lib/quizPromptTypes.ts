@@ -12,8 +12,6 @@ export interface QuizPromptStats {
   admin_rejected: number;
   /** Passed the evaluator and are waiting for an admin. */
   pending: number;
-  /** Replies that could not be read as a quiz; not in generated. They lower the LLM rate. */
-  unreadable: number;
   llm_approve_rate: number | null;
   admin_approve_rate: number | null;
   /** LLM approve rate times admin approve rate. */
@@ -30,8 +28,6 @@ export interface QuizPrompt {
   prompt_text: string;
   /** Generators: in the rotation. Evaluator: the version in use. */
   active: boolean;
-  /** Taken out of the rotation automatically: its replies could not be read as a quiz. */
-  auto_removed: boolean;
   /** Topic bank used when the prompt contains {topicBank}. */
   topics: string;
   /** Only for generators. */

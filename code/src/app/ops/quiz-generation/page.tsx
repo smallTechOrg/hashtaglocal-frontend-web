@@ -403,7 +403,6 @@ function PendingTab({
                 {q.quiz_prompt_name && (
                   <span className="text-xs text-zinc-400">
                     Prompt: {q.quiz_prompt_name}
-                    {q.quiz_prompt_version != null && q.quiz_prompt_version > 1 && ` · revision ${q.quiz_prompt_version}`}
                   </span>
                 )}
               </div>
