@@ -279,6 +279,9 @@ export interface AdminQuiz {
   /** 1-based index of the correct option. */
   answer_option_index: number;
   explanation: string | null;
+  /** The prompt that wrote the quiz; null for hand-entered quizzes. */
+  quiz_prompt_key?: string | null;
+  quiz_prompt_name?: string | null;
   /** Once true, the quiz can no longer be deleted. */
   has_attempts: boolean;
 }

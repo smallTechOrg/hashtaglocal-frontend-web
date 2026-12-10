@@ -147,8 +147,31 @@ export const ADMIN_API = {
     return `${BASE_URL}/admin/quiz/rejected${qs ? `?${qs}` : ""}`;
   },
 
+  /** Approved quizzes waiting to be published */
+  queuedQuizzes: `${BASE_URL}/admin/quiz/queued`,
+
   /** Queued quiz count per hashtag (0 when none) */
   queuedCounts: `${BASE_URL}/admin/quiz/queued-counts`,
+
+  // ---- Quiz prompts: which prompt writes and checks quizzes, and how each performs ----
+
+  /** GET: the Prompts tab data. POST: create a generator prompt (body: { name, description, prompt_text }) */
+  quizPrompts: `${BASE_URL}/admin/quiz-prompts`,
+
+  /** PUT: edit a prompt by key (body: { name, description, prompt_text }); new text adds a version */
+  quizPrompt: (key: string) => `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}`,
+
+  /** GET: every version of a prompt, newest first */
+  quizPromptVersions: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/versions`,
+
+  /** PUT: add a generator prompt to the rotation or remove it (body: { active }) */
+  quizPromptRotation: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/rotation`,
+
+  /** GET: why one prompt's quizzes were rejected (all its versions), by the evaluator and by admins */
+  quizPromptRejections: (key: string) =>
+    `${BASE_URL}/admin/quiz-prompts/${encodeURIComponent(key)}/rejections`,
 
   // ---- City bulletin: bulletins (weather + editable AI summary) ----
 
