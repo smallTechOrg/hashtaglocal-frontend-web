@@ -33,7 +33,7 @@ const ADD_ONS = [
   {
     key: "{topicBank}",
     label: "Topic bank",
-    text: "Pick one topic from this bank:\n{topicBank}",
+    text: "Write the quiz about this topic: {topicBank}",
   },
 ];
 
@@ -388,7 +388,7 @@ function TopicBank({
         </h2>
         <span className="text-sm text-zinc-400">
           {uses
-            ? "Used when this prompt includes the topic bank"
+            ? "Each quiz gets one topic from this list, picked at random"
             : "This prompt does not use the topic bank"}
         </span>
       </div>

@@ -1109,6 +1109,7 @@ function RejectedTab() {
                 <th className="px-4 py-2.5 font-medium">Hashtag</th>
                 <th className="px-4 py-2.5 font-medium">Question</th>
                 <th className="px-4 py-2.5 font-medium">Reason</th>
+                <th className="px-4 py-2.5 font-medium">Sub-reason</th>
                 <th className="px-4 py-2.5 font-medium">Rejected by</th>
                 <th className="px-4 py-2.5 font-medium">When (IST)</th>
               </tr>
@@ -1116,7 +1117,7 @@ function RejectedTab() {
             <tbody>
               {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-zinc-400">
+                  <td colSpan={6} className="px-4 py-6 text-zinc-400">
                     No rejected quizzes match these filters.
                   </td>
                 </tr>
@@ -1132,10 +1133,14 @@ function RejectedTab() {
                     <td className="px-4 py-2.5">
                       <span className="text-xs font-medium px-2 py-px rounded-md border bg-red-900/40 text-red-400 border-red-800 whitespace-nowrap">
                         {reasonLabel(r.rejection_reason)}
-                        {r.rejection_sub_reason &&
-                          ` · ${REJECT_SUB_REASONS.find((x) => x.value === r.rejection_sub_reason)?.label ?? ""}`}
                       </span>
                       {r.rejection_note && <p className="text-sm text-zinc-400 mt-1">{r.rejection_note}</p>}
+                    </td>
+                    <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">
+                      {r.rejection_sub_reason
+                        ? (REJECT_SUB_REASONS.find((x) => x.value === r.rejection_sub_reason)?.label ??
+                          r.rejection_sub_reason)
+                        : <span className="text-zinc-500">—</span>}
                     </td>
                     <td className="px-4 py-2.5 text-zinc-300">{rejectorOf(r) === "LLM" ? "AI" : "Human"}</td>
                     <td className="px-4 py-2.5 text-zinc-300 whitespace-nowrap">
