@@ -195,6 +195,33 @@ export const ADMIN_API = {
 
   /** Send a push notification to every user with an active device token */
   notification: `${BASE_URL}/admin/notification`,
+
+  // ---- In-app banners (Notification → In-app banners) ----
+
+  /** GET every banner (newest first, with state and seen/closed counts). POST: save a new draft */
+  banners: `${BASE_URL}/admin/banners`,
+
+  /** PUT: edit a banner. DELETE: delete a draft */
+  banner: (id: number) => `${BASE_URL}/admin/banners/${id}`,
+
+  /** POST {show_first}: publish a draft, ahead of or after the other live banners */
+  bannerPublish: (id: number) => `${BASE_URL}/admin/banners/${id}/publish`,
+
+  /** POST: turn a banner off */
+  bannerEnd: (id: number) => `${BASE_URL}/admin/banners/${id}/end`,
+
+  /** PUT {ids}: the order banners show in, first id first */
+  bannerOrder: `${BASE_URL}/admin/banners/order`,
+
+  /** GET ?min_version&max_version&platform: how many users a banner would reach */
+  bannerReach: (params: { minVersion?: string; maxVersion?: string; platform?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.minVersion) qs.set("min_version", params.minVersion);
+    if (params.maxVersion) qs.set("max_version", params.maxVersion);
+    if (params.platform) qs.set("platform", params.platform);
+    const s = qs.toString();
+    return `${BASE_URL}/admin/banners/reach${s ? `?${s}` : ""}`;
+  },
   // ---- AI prompts (read-only view of the bulletin AI prompt templates) ----
 
   /** Read the AI prompt templates currently in use */
