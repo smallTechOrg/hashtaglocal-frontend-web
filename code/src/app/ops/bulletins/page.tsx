@@ -190,6 +190,7 @@ export default function BulletinsPage() {
                 <th className="px-4 py-3">Min / Max</th>
                 <th className="px-4 py-3">Humidity</th>
                 <th className="px-4 py-3">Rain</th>
+                <th className="px-4 py-3" title="India's daily AQI (CPCB)">AQI</th>
                 <th className="px-4 py-3">Quiz</th>
                 <th className="px-4 py-3 w-[320px]">AI Summary</th>
               </tr>
@@ -210,6 +211,9 @@ export default function BulletinsPage() {
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-zinc-400">
                     {fmt(b.weather?.rain_probability, "%")}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-zinc-300">
+                    {fmt(b.weather?.avg_aqi)}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     {b.quiz_id ? (
