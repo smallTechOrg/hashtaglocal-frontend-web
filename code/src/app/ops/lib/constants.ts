@@ -198,20 +198,17 @@ export const ADMIN_API = {
 
   // ---- In-app banners (Notification → In-app banners) ----
 
-  /** GET every banner (newest first, with state and seen/closed counts). POST: save a new draft */
+  /** GET every banner (newest first, with state and seen/closed counts). POST: save a new one, turned off */
   banners: `${BASE_URL}/admin/banners`,
 
-  /** PUT: edit a banner. DELETE: delete a draft */
+  /** PUT: edit a banner. DELETE: delete a banner that is off */
   banner: (id: number) => `${BASE_URL}/admin/banners/${id}`,
 
-  /** POST {show_first}: publish a draft, ahead of or after the other live banners */
-  bannerPublish: (id: number) => `${BASE_URL}/admin/banners/${id}/publish`,
+  /** POST: make this the one active banner (the one active before is turned off) */
+  bannerActivate: (id: number) => `${BASE_URL}/admin/banners/${id}/activate`,
 
   /** POST: turn a banner off */
-  bannerEnd: (id: number) => `${BASE_URL}/admin/banners/${id}/end`,
-
-  /** PUT {ids}: the order banners show in, first id first */
-  bannerOrder: `${BASE_URL}/admin/banners/order`,
+  bannerDeactivate: (id: number) => `${BASE_URL}/admin/banners/${id}/deactivate`,
 
   /** GET ?min_version&max_version&platform: how many users a banner would reach */
   bannerReach: (params: { minVersion?: string; maxVersion?: string; platform?: string }) => {

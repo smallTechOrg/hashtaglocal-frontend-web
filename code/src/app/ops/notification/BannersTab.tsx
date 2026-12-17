@@ -8,18 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   CircleAlert,
-  Copy,
   Info,
   Loader2,
   Megaphone,
   Pencil,
+  PlayCircle,
   Plus,
   Power,
   RefreshCw,
-  Send,
   Smartphone,
   Trash2,
   X,
@@ -30,8 +27,7 @@ import { toast } from "sonner";
 
 type Kind = "UPDATE" | "INFO" | "WARNING" | "ALERT";
 type Platform = "ALL" | "ANDROID" | "IOS";
-type State = "DRAFT" | "SCHEDULED" | "LIVE" | "ENDED";
-type View = "running" | "others";
+type State = "OFF" | "SCHEDULED" | "LIVE" | "ENDED";
 
 interface Banner {
   id: number;
@@ -46,8 +42,8 @@ interface Banner {
   platform: Platform;
   starts_at: string | null;
   ends_at: string | null;
-  display_order: number;
-  status: "DRAFT" | "PUBLISHED" | "ENDED";
+  /** Only one banner is active at a time. */
+  is_active: boolean;
   state: State;
   seen_count: number;
   dismissed_count: number;
@@ -119,15 +115,15 @@ const KIND_TEXT: Record<Kind, string> = {
 const STATE_STYLES: Record<State, string> = {
   LIVE: "bg-emerald-600 text-white",
   SCHEDULED: "bg-blue-600 text-white",
-  DRAFT: "bg-zinc-700 text-zinc-200",
-  ENDED: "bg-zinc-800 text-zinc-400",
+  ENDED: "bg-amber-700 text-white",
+  OFF: "bg-zinc-800 text-zinc-400",
 };
 
 const STATE_LABEL: Record<State, string> = {
   LIVE: "LIVE",
   SCHEDULED: "SCHEDULED",
-  DRAFT: "DRAFT",
-  ENDED: "ENDED",
+  ENDED: "ACTIVE, ENDED",
+  OFF: "OFF",
 };
 
 /** The app's banner colours (light), for the preview. */
@@ -189,7 +185,7 @@ function versionText(b: { min_version: string | null; max_version: string | null
   return "Every version";
 }
 
-function toForm(b: Banner, copy: boolean): Form {
+function toForm(b: Banner): Form {
   return {
     kind: b.kind,
     title: b.title,
@@ -200,25 +196,25 @@ function toForm(b: Banner, copy: boolean): Form {
     minVersion: b.min_version ?? "",
     maxVersion: b.max_version ?? "",
     platform: b.platform,
-    startsAt: copy ? "" : toLocalInput(b.starts_at),
-    endsAt: copy ? "" : toLocalInput(b.ends_at),
+    startsAt: toLocalInput(b.starts_at),
+    endsAt: toLocalInput(b.ends_at),
   };
 }
 
 // ---- Component ----
 
-/** Notification → In-app banners: the list, and the modal to write or edit one. */
+/**
+ * Notification → In-app banners: every banner, the active one first, and the modal to write or
+ * edit one. Only one banner is active at a time: making one active turns the other off.
+ */
 export default function BannersTab() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<View>("running");
   const [form, setForm] = useState<Form | null>(null);
   const [editing, setEditing] = useState<Banner | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  /** A draft waiting for the admin to say whether it goes first or after the live banners. */
-  const [askOrder, setAskOrder] = useState<Banner | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -236,19 +232,12 @@ export default function BannersTab() {
     load();
   }, [load]);
 
-  /** Live and scheduled banners, in the order the app shows them. */
-  const running = useMemo(
-    () =>
-      banners
-        .filter((b) => b.state === "LIVE" || b.state === "SCHEDULED")
-        .sort((a, b) => a.display_order - b.display_order || a.id - b.id),
-    [banners],
+  const activeBanner = useMemo(() => banners.find((b) => b.is_active) ?? null, [banners]);
+  /** The active banner first, then the rest newest first (as the backend sends them). */
+  const rows = useMemo(
+    () => (activeBanner ? [activeBanner, ...banners.filter((b) => b.id !== activeBanner.id)] : banners),
+    [banners, activeBanner],
   );
-  const others = useMemo(
-    () => banners.filter((b) => b.state === "DRAFT" || b.state === "ENDED"),
-    [banners],
-  );
-  const rows = view === "running" ? running : others;
 
   function openNew() {
     setEditing(null);
@@ -257,12 +246,7 @@ export default function BannersTab() {
 
   function openEdit(b: Banner) {
     setEditing(b);
-    setForm(toForm(b, false));
-  }
-
-  function openCopy(b: Banner) {
-    setEditing(null);
-    setForm(toForm(b, true));
+    setForm(toForm(b));
   }
 
   function closeForm() {
@@ -298,7 +282,7 @@ export default function BannersTab() {
     return res.json();
   }
 
-  async function handleSave(publishAfter: boolean) {
+  async function handleSave(activateAfter: boolean) {
     if (!form || !form.title.trim() || !form.message.trim()) {
       toast.error("Title and message are required");
       return;
@@ -310,65 +294,45 @@ export default function BannersTab() {
       if (!saved) return;
       closeForm();
       await load();
-      if (publishAfter) startPublish(saved);
-      else toast.success(wasEditing ? "Banner saved" : "Saved as a draft");
+      if (activateAfter) askActivate(saved);
+      else toast.success(wasEditing ? "Banner saved" : "Banner saved, turned off");
     } finally {
       setSaving(false);
     }
   }
 
-  /** Publishes, first asking where it goes when other banners are live or scheduled. */
-  function startPublish(b: Banner) {
-    if (running.some((r) => r.id !== b.id)) {
-      setAskOrder(b);
-      return;
-    }
+  /** Makes a banner the active one, saying which banner it replaces. */
+  function askActivate(b: Banner) {
+    const replaces = activeBanner && activeBanner.id !== b.id ? activeBanner : null;
+    const when = b.starts_at && new Date(b.starts_at) > new Date() ? "from " + formatDate(b.starts_at) : "now";
     setConfirm({
-      title: "Publish banner?",
-      body: `"${b.title}" shows in the app ${b.starts_at ? "from " + formatDate(b.starts_at) : "now"}.`,
-      action: "Publish",
+      title: "Make this the active banner?",
+      body: replaces
+        ? `"${b.title}" shows in the app ${when}. Only one banner is active at a time, so "${replaces.title}" is turned off.`
+        : `"${b.title}" shows in the app ${when}.`,
+      action: replaces ? "Replace" : "Make active",
       tone: "green",
-      run: () => publish(b, false),
+      run: () => run(b, ADMIN_API.bannerActivate(b.id), "POST", "Banner is now active"),
     });
-  }
-
-  async function publish(b: Banner, showFirst: boolean) {
-    setAskOrder(null);
-    setBusyId(b.id);
-    try {
-      const res = await adminFetch(ADMIN_API.bannerPublish(b.id), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ show_first: showFirst }),
-      });
-      if (!res.ok) throw new Error(await errorMessage(res));
-      toast.success("Banner published");
-      setView("running");
-    } catch (err) {
-      toast.error(`Failed to publish: ${err}`);
-    } finally {
-      setBusyId(null);
-      await load();
-    }
   }
 
   function askTurnOff(b: Banner) {
     setConfirm({
       title: "Turn off banner?",
-      body: `"${b.title}" stops showing the next time the app refreshes. It moves to Drafts & Ended.`,
+      body: `"${b.title}" stops showing the next time the app refreshes. No banner is active until you make one active.`,
       action: "Turn off",
       tone: "red",
-      run: () => run(b, ADMIN_API.bannerEnd(b.id), "POST", "Banner turned off"),
+      run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Banner turned off"),
     });
   }
 
   function askDelete(b: Banner) {
     setConfirm({
-      title: "Delete draft?",
-      body: `"${b.title}" is deleted. This can't be undone.`,
+      title: "Delete banner?",
+      body: `"${b.title}" and its seen / closed counts are deleted. This can't be undone.`,
       action: "Delete",
       tone: "red",
-      run: () => run(b, ADMIN_API.banner(b.id), "DELETE", "Draft deleted"),
+      run: () => run(b, ADMIN_API.banner(b.id), "DELETE", "Banner deleted"),
     });
   }
 
@@ -386,53 +350,11 @@ export default function BannersTab() {
     }
   }
 
-  async function move(index: number, delta: -1 | 1) {
-    const ids = running.map((b) => b.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
-    try {
-      const res = await adminFetch(ADMIN_API.bannerOrder, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids }),
-      });
-      if (!res.ok) throw new Error(await errorMessage(res));
-      setBanners(await res.json());
-    } catch (err) {
-      toast.error(`Failed to change the order: ${err}`);
-    }
-  }
-
   return (
     <div className="px-4 py-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <h1 className="text-lg font-semibold text-zinc-200 mr-auto">
-          {view === "running"
-            ? `Live & Scheduled (${running.length})`
-            : `Drafts & Ended (${others.length})`}
-        </h1>
-
-        {/* View toggle */}
-        <div className="flex items-center gap-1 bg-zinc-800 rounded-lg p-1">
-          <button
-            onClick={() => setView("running")}
-            className={`px-3 py-1 text-xs rounded-md transition ${
-              view === "running" ? "bg-zinc-700 text-white" : "text-zinc-400 hover:text-white"
-            }`}
-          >
-            Live & Scheduled
-          </button>
-          <button
-            onClick={() => setView("others")}
-            className={`px-3 py-1 text-xs rounded-md transition ${
-              view === "others" ? "bg-zinc-700 text-white" : "text-zinc-400 hover:text-white"
-            }`}
-          >
-            Drafts & Ended
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center gap-3 mb-2">
+        <h1 className="text-lg font-semibold text-zinc-200 mr-auto">Banners ({banners.length})</h1>
 
         <Button onClick={openNew} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs">
           <Plus className="w-3 h-3 mr-1" />
@@ -444,12 +366,9 @@ export default function BannersTab() {
         </Button>
       </div>
 
-      {view === "running" && running.length > 1 && (
-        <p className="text-xs text-zinc-500 mb-3">
-          When more than one applies to a phone, the app shows the top one first; the next appears
-          after the user closes it. Use the arrows to change the order.
-        </p>
-      )}
+      <p className="text-xs text-zinc-500 mb-4">
+        Only one banner is active at a time. Making another banner active turns the current one off.
+      </p>
 
       {loading ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -459,9 +378,7 @@ export default function BannersTab() {
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
           <Megaphone className="w-12 h-12 text-zinc-500" />
-          <p className="text-zinc-400 font-medium">
-            {view === "running" ? "No banner is live or scheduled" : "No drafts or ended banners yet"}
-          </p>
+          <p className="text-zinc-400 font-medium">No banners yet</p>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-zinc-800">
@@ -480,10 +397,13 @@ export default function BannersTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
-              {rows.map((b, i) => {
+              {rows.map((b) => {
                 const busy = busyId === b.id;
                 return (
-                  <tr key={b.id} className="bg-zinc-950 hover:bg-zinc-900/60 transition">
+                  <tr
+                    key={b.id}
+                    className={`transition ${b.is_active ? "bg-emerald-950/30 hover:bg-emerald-950/50" : "bg-zinc-950 hover:bg-zinc-900/60"}`}
+                  >
                     {/* Banner */}
                     <td className="px-4 py-3 max-w-xs">
                       <p className="font-medium text-zinc-200 truncate">{b.title}</p>
@@ -505,7 +425,7 @@ export default function BannersTab() {
                     <td className="px-4 py-3 whitespace-nowrap text-zinc-400">{platformText(b.platform)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-zinc-400">{versionText(b)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-zinc-400">
-                      {b.starts_at ? formatDate(b.starts_at) : "When published"}
+                      {b.starts_at ? formatDate(b.starts_at) : "When made active"}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-zinc-400">
                       {b.ends_at ? formatDate(b.ends_at) : "—"}
@@ -513,14 +433,14 @@ export default function BannersTab() {
 
                     {/* Status */}
                     <td className="px-4 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATE_STYLES[b.state]}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${STATE_STYLES[b.state]}`}>
                         {STATE_LABEL[b.state]}
                       </span>
                     </td>
 
                     {/* Seen / closed */}
                     <td className="px-4 py-3 whitespace-nowrap text-zinc-400">
-                      {b.state === "DRAFT" ? "—" : `${b.seen_count} / ${b.dismissed_count}`}
+                      {`${b.seen_count} / ${b.dismissed_count}`}
                       {b.clicked_count > 0 && (
                         <span className="block text-xs text-zinc-500">{b.clicked_count} tapped</span>
                       )}
@@ -531,47 +451,31 @@ export default function BannersTab() {
                       <div className="flex items-center justify-end gap-1">
                         {busy ? (
                           <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />
-                        ) : b.state === "DRAFT" ? (
-                          <>
-                            <Button size="sm" variant="ghost" onClick={() => openEdit(b)} title="Edit banner"
-                              className={`${iconBtn} hover:text-blue-400`}>
-                              <Pencil className="w-3 h-3" />
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => askDelete(b)} title="Delete draft"
-                              className={`${iconBtn} hover:text-red-400`}>
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
-                            <Button size="sm" onClick={() => startPublish(b)}
-                              className="h-7 px-3 bg-emerald-700 hover:bg-emerald-600 text-white text-xs">
-                              <Send className="w-3 h-3" />
-                              <span className="ml-1">Publish</span>
-                            </Button>
-                          </>
-                        ) : b.state === "ENDED" ? (
-                          <Button size="sm" variant="ghost" onClick={() => openCopy(b)} title="Use again as a new draft"
-                            className={`${iconBtn} hover:text-blue-400 text-xs`}>
-                            <Copy className="w-3 h-3" />
-                            <span className="ml-1">Use again</span>
-                          </Button>
                         ) : (
                           <>
-                            <Button size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0}
-                              title="Show earlier" className={`${iconBtn} hover:text-white`}>
-                              <ArrowUp className="w-3 h-3" />
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => move(i, 1)} disabled={i === running.length - 1}
-                              title="Show later" className={`${iconBtn} hover:text-white`}>
-                              <ArrowDown className="w-3 h-3" />
-                            </Button>
                             <Button size="sm" variant="ghost" onClick={() => openEdit(b)} title="Edit banner"
                               className={`${iconBtn} hover:text-blue-400`}>
                               <Pencil className="w-3 h-3" />
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => askTurnOff(b)}
-                              className="h-7 px-3 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 text-xs">
-                              <Power className="w-3 h-3" />
-                              <span className="ml-1">Turn off</span>
-                            </Button>
+                            {b.is_active ? (
+                              <Button size="sm" variant="ghost" onClick={() => askTurnOff(b)}
+                                className="h-7 px-3 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 text-xs">
+                                <Power className="w-3 h-3" />
+                                <span className="ml-1">Turn off</span>
+                              </Button>
+                            ) : (
+                              <>
+                                <Button size="sm" variant="ghost" onClick={() => askDelete(b)} title="Delete banner"
+                                  className={`${iconBtn} hover:text-red-400`}>
+                                  <Trash2 className="w-3 h-3" />
+                                </Button>
+                                <Button size="sm" onClick={() => askActivate(b)}
+                                  className="h-7 px-3 bg-emerald-700 hover:bg-emerald-600 text-white text-xs">
+                                  <PlayCircle className="w-3 h-3" />
+                                  <span className="ml-1">Make active</span>
+                                </Button>
+                              </>
+                            )}
                           </>
                         )}
                       </div>
@@ -623,45 +527,6 @@ export default function BannersTab() {
           </div>
         </div>
       )}
-
-      {/* ── Which banner first ── */}
-      {askOrder && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl w-full max-w-md p-6">
-            <h2 className="text-base font-semibold text-zinc-200 mb-2">Which banner should users see first?</h2>
-            <p className="text-sm text-zinc-400 mb-3">
-              {running.length === 1 ? "This banner is" : "These banners are"} already live or scheduled. The
-              app shows one at a time; the next appears after the user closes the first.
-            </p>
-            <ul className="space-y-1.5 mb-3">
-              {running.map((r) => (
-                <li key={r.id} className="flex items-center gap-2 text-sm text-zinc-300">
-                  <Badge variant="outline" className={`text-xs border-zinc-700 ${KIND_TEXT[r.kind]}`}>
-                    {KINDS.find((k) => k.kind === r.kind)?.label}
-                  </Badge>
-                  <span className="truncate">{r.title}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-zinc-500 mb-5">
-              New: <span className="text-zinc-300">{askOrder.title}</span>
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setAskOrder(null)} className="text-zinc-400">
-                Cancel
-              </Button>
-              <Button type="button" size="sm" onClick={() => publish(askOrder, false)}
-                className="bg-zinc-700 hover:bg-zinc-600 text-white">
-                Show after them
-              </Button>
-              <Button type="button" size="sm" onClick={() => publish(askOrder, true)}
-                className="bg-emerald-700 hover:bg-emerald-600 text-white">
-                Show this first
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -681,7 +546,7 @@ function BannerFormModal({
   editing: Banner | null;
   saving: boolean;
   onCancel: () => void;
-  onSave: (publishAfter: boolean) => void;
+  onSave: (activateAfter: boolean) => void;
 }) {
   const [reach, setReach] = useState<Reach | null>(null);
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm({ ...form, [key]: value });
@@ -705,7 +570,7 @@ function BannerFormModal({
     };
   }, [form.minVersion, form.maxVersion, form.platform]);
 
-  const canPublish = editing === null || editing.state === "DRAFT";
+  const canActivate = editing === null || !editing.is_active;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
@@ -796,7 +661,7 @@ function BannerFormModal({
                 <label className={labelClass}>Start time</label>
                 <input type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)}
                   className={fieldClass} />
-                <p className="text-[11px] text-zinc-500 mt-1">Empty = when published</p>
+                <p className="text-[11px] text-zinc-500 mt-1">Empty = when made active</p>
               </div>
               <div>
                 <label className={labelClass}>End time</label>
@@ -825,13 +690,13 @@ function BannerFormModal({
               <Button type="submit" size="sm" disabled={saving}
                 className={editing ? "bg-blue-700 hover:bg-blue-600 text-white" : "bg-zinc-700 hover:bg-zinc-600 text-white"}>
                 {saving && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-                {editing ? "Save" : "Save Draft"}
+                {editing ? "Save" : "Save, turned off"}
               </Button>
-              {canPublish && (
+              {canActivate && (
                 <Button type="button" size="sm" disabled={saving} onClick={() => onSave(true)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white">
-                  {saving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Send className="w-3 h-3 mr-1" />}
-                  Save & Publish
+                  {saving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <PlayCircle className="w-3 h-3 mr-1" />}
+                  Save & Make active
                 </Button>
               )}
             </div>
