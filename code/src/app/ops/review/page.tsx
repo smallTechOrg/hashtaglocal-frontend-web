@@ -222,8 +222,14 @@ export default function ReviewPage() {
   const govPortalTrackingId = currentIssue ? trackingIdsByIssue[currentIssue.id] ?? null : null;
   const govPortalOutcomeUnknown = currentIssue ? outcomeUnknownByIssue[currentIssue.id] ?? null : null;
   // Choosing Report or Don't report is enough: approving doesn't wait for the portal's
-  // response. The result shows in the issue history.
-  const canModerateCurrentAction = !requiresGovPortalDecision || govPortalDecision !== null;
+  // response. The result shows in the issue history. A report that is running or filed
+  // counts as the decision too: the decision resets when you navigate away and back, and
+  // both choice buttons are disabled for such an issue.
+  const canModerateCurrentAction =
+    !requiresGovPortalDecision ||
+    govPortalDecision !== null ||
+    reportingGovPortal ||
+    govPortalTrackingId !== null;
 
   useEffect(() => {
     setGovPortalDecision(null);
