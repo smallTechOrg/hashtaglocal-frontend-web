@@ -22,15 +22,15 @@ export default function ReviewPage() {
   const [actions, setActions] = useState<PendingAction[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
-  const [reportingGovPortal, setReportingGovPortal] = useState(false);
+  // Gov portal report state is keyed by issue id, so a report keeps running (and lands
+  // on the right issue) after the reviewer approves/rejects and moves to the next card.
+  const [reportingIssueIds, setReportingIssueIds] = useState<Set<number>>(() => new Set());
+  const [trackingIdsByIssue, setTrackingIdsByIssue] = useState<Record<number, number>>({});
+  // The backend's message when the last report may have filed (409 OUTCOME_UNKNOWN)
+  const [outcomeUnknownByIssue, setOutcomeUnknownByIssue] = useState<Record<number, string>>({});
   const [govPortalDecision, setGovPortalDecision] = useState<
     GovPortalDecision | null
   >(null);
-  const [govPortalTrackingId, setGovPortalTrackingId] = useState<number | null>(
-    null,
-  );
-  // The backend's message when the last report may have filed (409 OUTCOME_UNKNOWN)
-  const [govPortalOutcomeUnknown, setGovPortalOutcomeUnknown] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   // Cache of fetched issue details keyed by issueId
@@ -218,15 +218,15 @@ export default function ReviewPage() {
   // An issue that already has complaints needs no decision: reporting it again is done from History
   const requiresGovPortalDecision =
     Boolean(govPortalMetadata) && !currentIssue?.gov_portal_data?.length;
-  const canModerateCurrentAction =
-    !requiresGovPortalDecision ||
-    govPortalDecision === "NO" ||
-    govPortalTrackingId !== null;
+  const reportingGovPortal = currentIssue ? reportingIssueIds.has(currentIssue.id) : false;
+  const govPortalTrackingId = currentIssue ? trackingIdsByIssue[currentIssue.id] ?? null : null;
+  const govPortalOutcomeUnknown = currentIssue ? outcomeUnknownByIssue[currentIssue.id] ?? null : null;
+  // Choosing Report or Don't report is enough: approving doesn't wait for the portal's
+  // response. The result shows in the issue history.
+  const canModerateCurrentAction = !requiresGovPortalDecision || govPortalDecision !== null;
 
   useEffect(() => {
     setGovPortalDecision(null);
-    setGovPortalTrackingId(null);
-    setGovPortalOutcomeUnknown(null);
   }, [currentAction?.action_id]);
 
   const handleReportGovPortal = useCallback(
@@ -236,28 +236,43 @@ export default function ReviewPage() {
         return;
       }
 
-      setReportingGovPortal(true);
-      setGovPortalTrackingId(null);
+      const issueId = currentIssue.id;
+      setReportingIssueIds((prev) => new Set(prev).add(issueId));
+      setTrackingIdsByIssue((prev) => {
+        const next = { ...prev };
+        delete next[issueId];
+        return next;
+      });
       try {
-        const outcome = await reportComplaint(currentIssue.id, values, { force });
+        const outcome = await reportComplaint(issueId, values, { force });
         if (outcome.ok) {
-          setGovPortalOutcomeUnknown(null);
-          setGovPortalTrackingId(outcome.trackingId);
-          toast.success(`Issue #${currentIssue.id} reported. Tracking ID: ${outcome.trackingId}`, {
+          setOutcomeUnknownByIssue((prev) => {
+            const next = { ...prev };
+            delete next[issueId];
+            return next;
+          });
+          setTrackingIdsByIssue((prev) => ({ ...prev, [issueId]: outcome.trackingId }));
+          toast.success(`Issue #${issueId} reported. Tracking ID: ${outcome.trackingId}`, {
             duration: 2000,
           });
           return;
         }
         if (outcome.kind === "outcome_unknown") {
-          setGovPortalOutcomeUnknown(outcome.message);
-          toast.error("The complaint may have been filed: check the portal", { duration: 5000 });
+          setOutcomeUnknownByIssue((prev) => ({ ...prev, [issueId]: outcome.message }));
+          toast.error(`Issue #${issueId}: the complaint may have been filed, check the portal`, {
+            duration: 5000,
+          });
           return;
         }
-        toast.error(`Report failed: ${outcome.message}`, {
+        toast.error(`Issue #${issueId} report failed: ${outcome.message}`, {
           duration: outcome.kind === "error" ? 4000 : 6000,
         });
       } finally {
-        setReportingGovPortal(false);
+        setReportingIssueIds((prev) => {
+          const next = new Set(prev);
+          next.delete(issueId);
+          return next;
+        });
       }
     },
     [currentIssue],
@@ -267,9 +282,7 @@ export default function ReviewPage() {
     async (actionId: number) => {
       if (!canModerateCurrentAction) {
         toast.error(
-          requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Wait for the gov portal tracking ID, or choose Don't report, before approving."
-            : "Report to the gov portal or choose Don't report before approving.",
+          "Report to the gov portal or choose Don't report before approving.",
         );
         return;
       }
@@ -301,16 +314,14 @@ export default function ReviewPage() {
         setProcessing(false);
       }
     },
-    [canModerateCurrentAction, currentAction, govPortalDecision, requiresGovPortalDecision],
+    [canModerateCurrentAction, currentAction],
   );
 
   const handleReject = useCallback(
     async (actionId: number) => {
       if (!canModerateCurrentAction) {
         toast.error(
-          requiresGovPortalDecision && govPortalDecision === "YES"
-            ? "Wait for the gov portal tracking ID, or choose Don't report, before rejecting."
-            : "Report to the gov portal or choose Don't report before rejecting.",
+          "Report to the gov portal or choose Don't report before rejecting.",
         );
         return;
       }
@@ -342,7 +353,7 @@ export default function ReviewPage() {
         setProcessing(false);
       }
     },
-    [canModerateCurrentAction, currentAction, govPortalDecision, requiresGovPortalDecision],
+    [canModerateCurrentAction, currentAction],
   );
 
   // Keyboard shortcuts: ←/→ navigate, ↑ approve, ↓ reject

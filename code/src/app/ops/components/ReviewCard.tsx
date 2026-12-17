@@ -282,9 +282,7 @@ export default function ReviewCard({
 
   const moderationBlockedMessage =
     metadata && !canModerateAction
-      ? govPortalDecision === "YES"
-        ? `Wait for the ${portalName} tracking ID, or choose Don't report, before approving or rejecting.`
-        : `Report to ${portalName} or choose Don't report before approving or rejecting.`
+      ? `Report to ${portalName} or choose Don't report before approving or rejecting.`
       : null;
 
   return (
