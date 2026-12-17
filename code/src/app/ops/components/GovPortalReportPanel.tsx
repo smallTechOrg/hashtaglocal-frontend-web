@@ -274,7 +274,7 @@ export default function GovPortalReportPanel({
         <p className="text-xs text-amber-400">Pick a category and sub-category to report.</p>
       )}
       {reporting && (
-        <p className="text-xs text-zinc-500">Filing on the portal takes about a minute (up to 300 seconds).</p>
+        <p className="text-xs text-zinc-500">Filing on the portal takes about a minute (up to 300 seconds). You can approve or reject meanwhile. If the report fails or the result is unclear, a message stays on screen until you dismiss it.</p>
       )}
     </div>
   );
