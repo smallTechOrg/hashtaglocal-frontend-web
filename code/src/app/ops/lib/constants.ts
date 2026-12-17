@@ -191,6 +191,15 @@ export const ADMIN_API = {
   /** Manually run the daily weather generation (same as the 8 AM cron) */
   generateBulletins: `${BASE_URL}/admin/bulletin/generate`,
 
+  // ---- Karma log ----
+
+  /** Karma transactions, newest first; optional ?user_id= filter, paged */
+  karmaTransactions: (userId?: number | null, page = 0, size = 50) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (userId) params.set("user_id", String(userId));
+    return `${BASE_URL}/admin/karma/transactions?${params.toString()}`;
+  },
+
   // ---- Broadcast ----
 
   /** Send a push notification to every user with an active device token */
