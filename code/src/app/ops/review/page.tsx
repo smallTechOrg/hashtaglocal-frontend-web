@@ -265,13 +265,17 @@ export default function ReviewPage() {
         }
         if (outcome.kind === "outcome_unknown") {
           setOutcomeUnknownByIssue((prev) => ({ ...prev, [issueId]: outcome.message }));
+          // Stays until dismissed: the reviewer may have moved on, and a complaint may exist
           toast.error(`Issue #${issueId}: the complaint may have been filed, check the portal`, {
-            duration: 5000,
+            duration: Infinity,
+            closeButton: true,
           });
           return;
         }
+        // A timeout may still be filing on the portal, so keep it until dismissed too
         toast.error(`Issue #${issueId} report failed: ${outcome.message}`, {
-          duration: outcome.kind === "error" ? 4000 : 6000,
+          duration: outcome.kind === "error" ? 8000 : Infinity,
+          closeButton: true,
         });
       } finally {
         setReportingIssueIds((prev) => {
