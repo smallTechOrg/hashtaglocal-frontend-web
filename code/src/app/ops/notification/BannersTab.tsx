@@ -35,7 +35,6 @@ interface Banner {
   title: string;
   message: string;
   button_label: string | null;
-  button_url: string | null;
   dismissible: boolean;
   min_version: string | null;
   max_version: string | null;
@@ -45,9 +44,6 @@ interface Banner {
   /** Only one banner is active at a time. */
   is_active: boolean;
   state: State;
-  seen_count: number;
-  dismissed_count: number;
-  clicked_count: number;
 }
 
 interface Reach {
@@ -61,7 +57,6 @@ interface Form {
   title: string;
   message: string;
   buttonLabel: string;
-  buttonUrl: string;
   dismissible: boolean;
   minVersion: string;
   maxVersion: string;
@@ -85,7 +80,6 @@ const EMPTY_FORM: Form = {
   title: "",
   message: "",
   buttonLabel: "",
-  buttonUrl: "",
   dismissible: true,
   minVersion: "",
   maxVersion: "",
@@ -191,7 +185,6 @@ function toForm(b: Banner): Form {
     title: b.title,
     message: b.message,
     buttonLabel: b.button_label ?? "",
-    buttonUrl: b.button_url ?? "",
     dismissible: b.dismissible,
     minVersion: b.min_version ?? "",
     maxVersion: b.max_version ?? "",
@@ -261,8 +254,7 @@ export default function BannersTab() {
       kind: form.kind,
       title: form.title,
       message: form.message,
-      button_label: form.buttonLabel || null,
-      button_url: form.buttonUrl || null,
+      button_label: form.kind === "UPDATE" ? form.buttonLabel || null : null,
       dismissible: form.dismissible,
       min_version: form.minVersion || null,
       max_version: form.maxVersion || null,
@@ -329,7 +321,7 @@ export default function BannersTab() {
   function askDelete(b: Banner) {
     setConfirm({
       title: "Delete banner?",
-      body: `"${b.title}" and its seen / closed counts are deleted. This can't be undone.`,
+      body: `"${b.title}" is deleted. This can't be undone.`,
       action: "Delete",
       tone: "red",
       run: () => run(b, ADMIN_API.banner(b.id), "DELETE", "Banner deleted"),
@@ -392,7 +384,6 @@ export default function BannersTab() {
                 <th className="px-4 py-3">Starts</th>
                 <th className="px-4 py-3">Ends</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Seen / Closed</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -436,14 +427,6 @@ export default function BannersTab() {
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${STATE_STYLES[b.state]}`}>
                         {STATE_LABEL[b.state]}
                       </span>
-                    </td>
-
-                    {/* Seen / closed */}
-                    <td className="px-4 py-3 whitespace-nowrap text-zinc-400">
-                      {`${b.seen_count} / ${b.dismissed_count}`}
-                      {b.clicked_count > 0 && (
-                        <span className="block text-xs text-zinc-500">{b.clicked_count} tapped</span>
-                      )}
                     </td>
 
                     {/* Actions */}
@@ -621,18 +604,16 @@ function BannerFormModal({
                 className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-500" />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            {form.kind === "UPDATE" && (
               <div>
                 <label className={labelClass}>Button text</label>
                 <Input maxLength={30} value={form.buttonLabel} onChange={(e) => set("buttonLabel", e.target.value)}
-                  placeholder={form.kind === "UPDATE" ? "Update now" : "Optional"} className={inputClass} />
+                  placeholder="Update now" className={inputClass} />
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  The button opens the Play Store or App Store page. Only Update banners have a button.
+                </p>
               </div>
-              <div>
-                <label className={labelClass}>Button link</label>
-                <Input type="url" value={form.buttonUrl} onChange={(e) => set("buttonUrl", e.target.value)}
-                  placeholder={form.kind === "UPDATE" ? "Empty = store page" : "https://…"} className={inputClass} />
-              </div>
-            </div>
+            )}
 
             <div className="grid grid-cols-3 gap-3">
               <div>
@@ -727,7 +708,7 @@ function BannerPreview({ form }: { form: Form }) {
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-bold text-gray-900 break-words">{form.title || "Title"}</p>
                 <p className="text-xs text-gray-700 mt-0.5 break-words">{form.message || "Message"}</p>
-                {(form.buttonLabel || form.kind === "UPDATE") && (
+                {form.kind === "UPDATE" && (
                   <span className="inline-block mt-2 rounded-lg px-2.5 py-1 text-xs font-semibold text-white"
                     style={{ background: p.fg }}>
                     {form.buttonLabel || "Update now"}
