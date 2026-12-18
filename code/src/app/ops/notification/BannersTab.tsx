@@ -116,6 +116,16 @@ const STATE_STYLES: Record<State, string> = {
   OFF: "bg-zinc-800 text-zinc-400",
 };
 
+/** A banner whose start time is ahead and is waiting for it (not active yet). */
+function isWaiting(b: Banner): boolean {
+  return b.state === "SCHEDULED" && !b.is_active;
+}
+
+/** Turning this banner on makes it wait, because its start time is still ahead. */
+function startsLater(b: Banner): boolean {
+  return !!b.starts_at && new Date(b.starts_at) > new Date();
+}
+
 const STATE_LABEL: Record<State, string> = {
   LIVE: "LIVE",
   SCHEDULED: "SCHEDULED",
@@ -230,10 +240,13 @@ export default function BannersTab() {
   }, [load]);
 
   const activeBanner = useMemo(() => banners.find((b) => b.is_active) ?? null, [banners]);
-  /** The active banner first, then the rest newest first (as the backend sends them). */
-  const rows = useMemo(
-    () => (activeBanner ? [activeBanner, ...banners.filter((b) => b.id !== activeBanner.id)] : banners),
-    [banners, activeBanner],
+  /** The one banner waiting for its start time, if any (the active banner keeps showing until then). */
+  const waitingBanner = useMemo(() => banners.find(isWaiting) ?? null, [banners]);
+  /** The active banner first, then the waiting one, then the rest newest first (as the backend sends them). */
+  const rows = useMemo(() => {
+    const top = [activeBanner, waitingBanner].filter((b): b is Banner => b !== null);
+    return [...top, ...banners.filter((b) => !top.some((t) => t.id === b.id))];
+  }, [banners, activeBanner, waitingBanner],
   );
 
   function openNew() {
@@ -298,18 +311,46 @@ export default function BannersTab() {
     }
   }
 
-  /** Makes a banner the active one, saying which banner it replaces. */
+  /**
+   * Turns a banner on. With a start time ahead it waits and the active banner keeps showing until
+   * then; otherwise it replaces the active banner now.
+   */
   function askActivate(b: Banner) {
     const replaces = activeBanner && activeBanner.id !== b.id ? activeBanner : null;
-    const when = b.starts_at && new Date(b.starts_at) > new Date() ? "from " + formatDate(b.starts_at) : "now";
+    if (startsLater(b)) {
+      const replacesWaiting = waitingBanner && waitingBanner.id !== b.id ? waitingBanner : null;
+      const when = formatDate(b.starts_at!);
+      setConfirm({
+        title: "Schedule this banner?",
+        body:
+          (replaces
+            ? `"${replaces.title}" keeps showing until ${when}, then "${b.title}" replaces it.`
+            : `"${b.title}" starts showing in the app on ${when}.`) +
+          (replacesWaiting ? ` Only one banner can wait, so the scheduled "${replacesWaiting.title}" is cancelled.` : ""),
+        action: "Schedule",
+        tone: "green",
+        run: () => run(b, ADMIN_API.bannerActivate(b.id), "POST", "Banner scheduled"),
+      });
+      return;
+    }
     setConfirm({
       title: "Make this the active banner?",
       body: replaces
-        ? `"${b.title}" shows in the app ${when}. Only one banner is active at a time, so "${replaces.title}" is turned off.`
-        : `"${b.title}" shows in the app ${when}.`,
+        ? `"${b.title}" shows in the app now. Only one banner is active at a time, so "${replaces.title}" is turned off.`
+        : `"${b.title}" shows in the app now.`,
       action: replaces ? "Replace" : "Make active",
       tone: "green",
       run: () => run(b, ADMIN_API.bannerActivate(b.id), "POST", "Banner is now active"),
+    });
+  }
+
+  function askCancelSchedule(b: Banner) {
+    setConfirm({
+      title: "Cancel the schedule?",
+      body: `"${b.title}" will not start on ${formatDate(b.starts_at!)}. The banner is turned off; the active banner is not affected.`,
+      action: "Cancel schedule",
+      tone: "red",
+      run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Schedule cancelled"),
     });
   }
 
@@ -364,7 +405,8 @@ export default function BannersTab() {
       </div>
 
       <p className="text-xs text-zinc-500 mb-4">
-        Only one banner is active at a time. Making another banner active turns the current one off.
+        Only one banner is active at a time. Making another banner active turns the current one off. A banner with a
+        start time ahead waits instead, and the active banner keeps showing until then (one banner can wait at a time).
       </p>
 
       {loading ? (
@@ -398,7 +440,7 @@ export default function BannersTab() {
                 return (
                   <tr
                     key={b.id}
-                    className={`transition ${b.is_active ? "bg-emerald-950/30 hover:bg-emerald-950/50" : "bg-zinc-950 hover:bg-zinc-900/60"}`}
+                    className={`transition ${b.is_active ? "bg-emerald-950/30 hover:bg-emerald-950/50" : isWaiting(b) ? "bg-blue-950/30 hover:bg-blue-950/50" : "bg-zinc-950 hover:bg-zinc-900/60"}`}
                   >
                     {/* Banner */}
                     <td className="px-4 py-3 max-w-xs">
@@ -451,6 +493,12 @@ export default function BannersTab() {
                                 <Power className="w-3 h-3" />
                                 <span className="ml-1">Turn off</span>
                               </Button>
+                            ) : isWaiting(b) ? (
+                              <Button size="sm" variant="ghost" onClick={() => askCancelSchedule(b)}
+                                className="h-7 px-3 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 text-xs">
+                                <Power className="w-3 h-3" />
+                                <span className="ml-1">Cancel schedule</span>
+                              </Button>
                             ) : (
                               <>
                                 <Button size="sm" variant="ghost" onClick={() => askDelete(b)} title="Delete banner"
@@ -460,7 +508,7 @@ export default function BannersTab() {
                                 <Button size="sm" onClick={() => askActivate(b)}
                                   className="h-7 px-3 bg-emerald-700 hover:bg-emerald-600 text-white text-xs">
                                   <PlayCircle className="w-3 h-3" />
-                                  <span className="ml-1">Make active</span>
+                                  <span className="ml-1">{startsLater(b) ? "Schedule" : "Make active"}</span>
                                 </Button>
                               </>
                             )}
@@ -558,7 +606,7 @@ function BannerFormModal({
     };
   }, [form.minVersion, form.maxVersion, form.platform]);
 
-  const canActivate = editing === null || !editing.is_active;
+  const canActivate = editing === null || (!editing.is_active && !isWaiting(editing));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
