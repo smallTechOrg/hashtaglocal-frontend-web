@@ -34,6 +34,7 @@ interface Banner {
   kind: Kind;
   title: string;
   message: string;
+  show_update_button: boolean;
   button_label: string | null;
   dismissible: boolean;
   min_version: string | null;
@@ -56,6 +57,7 @@ interface Form {
   kind: Kind;
   title: string;
   message: string;
+  showUpdateButton: boolean;
   buttonLabel: string;
   dismissible: boolean;
   minVersion: string;
@@ -79,6 +81,7 @@ const EMPTY_FORM: Form = {
   kind: "UPDATE",
   title: "",
   message: "",
+  showUpdateButton: false,
   buttonLabel: "",
   dismissible: true,
   minVersion: "",
@@ -184,6 +187,7 @@ function toForm(b: Banner): Form {
     kind: b.kind,
     title: b.title,
     message: b.message,
+    showUpdateButton: b.show_update_button,
     buttonLabel: b.button_label ?? "",
     dismissible: b.dismissible,
     minVersion: b.min_version ?? "",
@@ -254,7 +258,8 @@ export default function BannersTab() {
       kind: form.kind,
       title: form.title,
       message: form.message,
-      button_label: form.kind === "UPDATE" ? form.buttonLabel || null : null,
+      show_update_button: form.showUpdateButton,
+      button_label: form.showUpdateButton ? form.buttonLabel || null : null,
       dismissible: form.dismissible,
       min_version: form.minVersion || null,
       max_version: form.maxVersion || null,
@@ -604,16 +609,23 @@ function BannerFormModal({
                 className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-500" />
             </div>
 
-            {form.kind === "UPDATE" && (
-              <div>
-                <label className={labelClass}>Button text</label>
-                <Input maxLength={30} value={form.buttonLabel} onChange={(e) => set("buttonLabel", e.target.value)}
-                  placeholder="Update now" className={inputClass} />
-                <p className="text-[11px] text-zinc-500 mt-1">
-                  The button opens the Play Store or App Store page. Only Update banners have a button.
-                </p>
-              </div>
-            )}
+            <div>
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
+                <input type="checkbox" checked={form.showUpdateButton}
+                  onChange={(e) => set("showUpdateButton", e.target.checked)} />
+                Show an Update button
+              </label>
+              <p className="text-[11px] text-zinc-500 mt-1">
+                The button opens the Play Store or App Store page.
+              </p>
+              {form.showUpdateButton && (
+                <div className="mt-2">
+                  <label className={labelClass}>Button text</label>
+                  <Input maxLength={30} value={form.buttonLabel} onChange={(e) => set("buttonLabel", e.target.value)}
+                    placeholder="Update now" className={inputClass} />
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div>
@@ -708,7 +720,7 @@ function BannerPreview({ form }: { form: Form }) {
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-bold text-gray-900 break-words">{form.title || "Title"}</p>
                 <p className="text-xs text-gray-700 mt-0.5 break-words">{form.message || "Message"}</p>
-                {form.kind === "UPDATE" && (
+                {form.showUpdateButton && (
                   <span className="inline-block mt-2 rounded-lg px-2.5 py-1 text-xs font-semibold text-white"
                     style={{ background: p.fg }}>
                     {form.buttonLabel || "Update now"}
