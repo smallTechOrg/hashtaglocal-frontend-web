@@ -217,6 +217,8 @@ function toForm(b: Banner): Form {
 export default function BannersTab() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Why the last load failed, or null. A failed load must not look like an empty list. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [editing, setEditing] = useState<Banner | null>(null);
   const [saving, setSaving] = useState(false);
@@ -228,12 +230,19 @@ export default function BannersTab() {
       const res = await adminFetch(ADMIN_API.banners);
       if (!res.ok) throw new Error(await errorMessage(res));
       setBanners(await res.json());
+      setLoadError(null);
     } catch (err) {
+      setLoadError(String(err));
       toast.error(`Failed to load banners: ${err}`);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  function retry() {
+    setLoading(true);
+    load();
+  }
 
   useEffect(() => {
     load();
@@ -357,7 +366,11 @@ export default function BannersTab() {
   function askTurnOff(b: Banner) {
     setConfirm({
       title: "Turn off banner?",
-      body: `"${b.title}" stops showing the next time the app refreshes. No banner is active until you make one active.`,
+      body:
+        `"${b.title}" stops showing the next time the app refreshes. ` +
+        (waitingBanner && waitingBanner.id !== b.id
+          ? `"${waitingBanner.title}" is still scheduled and starts showing on ${formatDate(waitingBanner.starts_at!)}.`
+          : "No banner is active until you make one active."),
       action: "Turn off",
       tone: "red",
       run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Banner turned off"),
@@ -392,7 +405,8 @@ export default function BannersTab() {
     <div className="px-4 py-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-3 mb-2">
-        <h1 className="text-lg font-semibold text-zinc-200 mr-auto">Banners ({banners.length})</h1>
+        <h1 className="text-lg font-semibold text-zinc-200 mr-auto">Banners{loadError && banners.length === 0 ? "" : ` (${banners.length})`}
+        </h1>
 
         <Button onClick={openNew} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs">
           <Plus className="w-3 h-3 mr-1" />
@@ -409,10 +423,30 @@ export default function BannersTab() {
         start time ahead waits instead, and the active banner keeps showing until then (one banner can wait at a time).
       </p>
 
+      {loadError && banners.length > 0 && (
+        <div className="mb-3 flex items-center gap-3 rounded-md border border-red-900 bg-red-950/30 px-3 py-2 text-xs text-red-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span className="mr-auto">Couldn&apos;t refresh the list, so this may be out of date. {loadError}</span>
+          <Button onClick={retry} size="sm" variant="ghost" className="h-6 text-red-300 hover:text-red-200">
+            Retry
+          </Button>
+        </div>
+      )}
+
       {loading ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
           <Loader2 className="w-8 h-8 text-white animate-spin" />
           <p className="text-zinc-400 text-sm">Loading banners…</p>
+        </div>
+      ) : loadError && rows.length === 0 ? (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+          <AlertTriangle className="w-12 h-12 text-red-400" />
+          <p className="text-zinc-300 font-medium">Couldn&apos;t load banners</p>
+          <p className="text-zinc-500 text-xs max-w-md text-center break-words">{loadError}</p>
+          <Button onClick={retry} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs">
+            <RefreshCw className="w-3 h-3 mr-1" />
+            Retry
+          </Button>
         </div>
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -440,7 +474,7 @@ export default function BannersTab() {
                 return (
                   <tr
                     key={b.id}
-                    className={`transition ${b.is_active ? "bg-emerald-950/30 hover:bg-emerald-950/50" : isWaiting(b) ? "bg-blue-950/30 hover:bg-blue-950/50" : "bg-zinc-950 hover:bg-zinc-900/60"}`}
+                    className={`transition ${b.state === "LIVE" ? "bg-emerald-950/30 hover:bg-emerald-950/50" : isWaiting(b) ? "bg-blue-950/30 hover:bg-blue-950/50" : "bg-zinc-950 hover:bg-zinc-900/60"}`}
                   >
                     {/* Banner */}
                     <td className="px-4 py-3 max-w-xs">
