@@ -367,7 +367,7 @@ export default function BannersTab() {
     setConfirm({
       title: "Turn off banner?",
       body:
-        `"${b.title}" stops showing the next time the app refreshes. ` +
+        `"${b.title}" stops showing the next time the app refreshes. Turning it on again shows it to everyone again, including people who closed it. ` +
         (waitingBanner && waitingBanner.id !== b.id
           ? `"${waitingBanner.title}" is still scheduled and starts showing on ${formatDate(waitingBanner.starts_at!)}.`
           : "No banner is active until you make one active."),
