@@ -36,7 +36,6 @@ interface Banner {
   message: string;
   show_update_button: boolean;
   button_label: string | null;
-  dismissible: boolean;
   min_version: string | null;
   max_version: string | null;
   platform: Platform;
@@ -59,7 +58,6 @@ interface Form {
   message: string;
   showUpdateButton: boolean;
   buttonLabel: string;
-  dismissible: boolean;
   minVersion: string;
   maxVersion: string;
   platform: Platform;
@@ -83,7 +81,6 @@ const EMPTY_FORM: Form = {
   message: "",
   showUpdateButton: false,
   buttonLabel: "",
-  dismissible: true,
   minVersion: "",
   maxVersion: "",
   platform: "ALL",
@@ -119,11 +116,6 @@ const STATE_STYLES: Record<State, string> = {
 /** A banner whose start time is ahead and is waiting for it (not active yet). */
 function isWaiting(b: Banner): boolean {
   return b.state === "SCHEDULED" && !b.is_active;
-}
-
-/** Turning this banner on makes it wait, because its start time is still ahead. */
-function startsLater(b: Banner): boolean {
-  return !!b.starts_at && new Date(b.starts_at) > new Date();
 }
 
 const STATE_LABEL: Record<State, string> = {
@@ -199,7 +191,6 @@ function toForm(b: Banner): Form {
     message: b.message,
     showUpdateButton: b.show_update_button,
     buttonLabel: b.button_label ?? "",
-    dismissible: b.dismissible,
     minVersion: b.min_version ?? "",
     maxVersion: b.max_version ?? "",
     platform: b.platform,
@@ -282,7 +273,8 @@ export default function BannersTab() {
       message: form.message,
       show_update_button: form.showUpdateButton,
       button_label: form.showUpdateButton ? form.buttonLabel || null : null,
-      dismissible: form.dismissible,
+      // Every banner has a close button.
+      dismissible: true,
       min_version: form.minVersion || null,
       max_version: form.maxVersion || null,
       platform: form.platform,
@@ -301,65 +293,90 @@ export default function BannersTab() {
     return res.json();
   }
 
-  async function handleSave(activateAfter: boolean) {
+  async function handleSave() {
     if (!form || !form.title.trim() || !form.message.trim()) {
       toast.error("Title and message are required");
       return;
     }
-    const wasEditing = editing !== null;
+    if (editing) {
+      setSaving(true);
+      try {
+        const saved = await save();
+        if (!saved) return;
+        closeForm();
+        await load();
+        toast.success("Banner saved");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    askStartNew();
+  }
+
+  /**
+   * A new banner is created and turned on in one step, after Ops confirms. With a start time ahead
+   * it waits and the active banner keeps showing until then; otherwise it replaces the active banner
+   * now. A banner that is turned off is only history; it can't be turned on again.
+   */
+  function askStartNew() {
+    if (!form) return;
+    const title = form.title.trim();
+    const startsAt = toIso(form.startsAt);
+    const later = !!startsAt && new Date(startsAt) > new Date();
+    const replaces = activeBanner;
+    let body: string;
+    if (later) {
+      const when = formatDate(startsAt!);
+      body = replaces
+        ? `"${replaces.title}" keeps showing until ${when}, then "${title}" replaces it.`
+        : `"${title}" starts showing in the app on ${when}.`;
+      if (waitingBanner) {
+        body += ` Only one banner can wait, so the scheduled "${waitingBanner.title}" is cancelled.`;
+      }
+    } else {
+      body = replaces
+        ? `"${title}" shows in the app now. Only one banner is active at a time, so "${replaces.title}" is turned off.`
+        : `"${title}" shows in the app now.`;
+    }
+    setConfirm({
+      title: later ? "Schedule this banner?" : "Make this the active banner?",
+      body,
+      action: later ? "Schedule" : replaces ? "Replace" : "Make active",
+      tone: "green",
+      run: () => createAndStart(later),
+    });
+  }
+
+  async function createAndStart(later: boolean) {
     setSaving(true);
     try {
       const saved = await save();
       if (!saved) return;
+      const res = await adminFetch(ADMIN_API.bannerActivate(saved.id), { method: "POST" });
+      if (!res.ok) {
+        toast.error(`Failed: ${await errorMessage(res)}`);
+        // Don't leave a banner that was never shown sitting in the history.
+        await adminFetch(ADMIN_API.banner(saved.id), { method: "DELETE" });
+        return;
+      }
       closeForm();
-      await load();
-      if (activateAfter) askActivate(saved);
-      else toast.success(wasEditing ? "Banner saved" : "Banner saved, turned off");
+      toast.success(later ? "Banner scheduled" : "Banner is now active");
+    } catch (err) {
+      toast.error(`Failed: ${err}`);
     } finally {
       setSaving(false);
+      await load();
     }
-  }
-
-  /**
-   * Turns a banner on. With a start time ahead it waits and the active banner keeps showing until
-   * then; otherwise it replaces the active banner now.
-   */
-  function askActivate(b: Banner) {
-    const replaces = activeBanner && activeBanner.id !== b.id ? activeBanner : null;
-    if (startsLater(b)) {
-      const replacesWaiting = waitingBanner && waitingBanner.id !== b.id ? waitingBanner : null;
-      const when = formatDate(b.starts_at!);
-      setConfirm({
-        title: "Schedule this banner?",
-        body:
-          (replaces
-            ? `"${replaces.title}" keeps showing until ${when}, then "${b.title}" replaces it.`
-            : `"${b.title}" starts showing in the app on ${when}.`) +
-          (replacesWaiting ? ` Only one banner can wait, so the scheduled "${replacesWaiting.title}" is cancelled.` : ""),
-        action: "Schedule",
-        tone: "green",
-        run: () => run(b, ADMIN_API.bannerActivate(b.id), "POST", "Banner scheduled"),
-      });
-      return;
-    }
-    setConfirm({
-      title: "Make this the active banner?",
-      body: replaces
-        ? `"${b.title}" shows in the app now. Only one banner is active at a time, so "${replaces.title}" is turned off.`
-        : `"${b.title}" shows in the app now.`,
-      action: replaces ? "Replace" : "Make active",
-      tone: "green",
-      run: () => run(b, ADMIN_API.bannerActivate(b.id), "POST", "Banner is now active"),
-    });
   }
 
   function askCancelSchedule(b: Banner) {
     setConfirm({
-      title: "Cancel the schedule?",
-      body: `"${b.title}" will not start on ${formatDate(b.starts_at!)}. The banner is turned off; the active banner is not affected.`,
-      action: "Cancel schedule",
+      title: "Turn off scheduled banner?",
+      body: `"${b.title}" will not start on ${formatDate(b.starts_at!)}. It moves to history and can't be turned on again; the active banner is not affected.`,
+      action: "Turn off",
       tone: "red",
-      run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Schedule cancelled"),
+      run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Banner turned off"),
     });
   }
 
@@ -367,10 +384,10 @@ export default function BannersTab() {
     setConfirm({
       title: "Turn off banner?",
       body:
-        `"${b.title}" stops showing the next time the app refreshes. Turning it on again shows it to everyone again, including people who closed it. ` +
+        `"${b.title}" stops showing the next time the app refreshes and moves to history. It can't be turned on again; create a new banner to show it again. ` +
         (waitingBanner && waitingBanner.id !== b.id
           ? `"${waitingBanner.title}" is still scheduled and starts showing on ${formatDate(waitingBanner.starts_at!)}.`
-          : "No banner is active until you make one active."),
+          : "No banner is active until you create one."),
       action: "Turn off",
       tone: "red",
       run: () => run(b, ADMIN_API.bannerDeactivate(b.id), "POST", "Banner turned off"),
@@ -412,15 +429,12 @@ export default function BannersTab() {
           <Plus className="w-3 h-3 mr-1" />
           Create Banner
         </Button>
-
-        <Button onClick={() => load()} variant="ghost" size="sm" className="text-zinc-400">
-          <RefreshCw className="w-4 h-4" />
-        </Button>
       </div>
 
       <p className="text-xs text-zinc-500 mb-4">
         Only one banner is active at a time. Making another banner active turns the current one off. A banner with a
         start time ahead waits instead, and the active banner keeps showing until then (one banner can wait at a time).
+        A banner that is turned off stays here as history and can&apos;t be turned on again.
       </p>
 
       {loadError && banners.length > 0 && (
@@ -480,11 +494,6 @@ export default function BannersTab() {
                     <td className="px-4 py-3 max-w-xs">
                       <p className="font-medium text-zinc-200 truncate">{b.title}</p>
                       <p className="text-xs text-zinc-500 line-clamp-2">{b.message}</p>
-                      {!b.dismissible && (
-                        <span className="mt-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/15 text-amber-400">
-                          Users can&apos;t close it
-                        </span>
-                      )}
                     </td>
 
                     {/* Kind */}
@@ -517,10 +526,12 @@ export default function BannersTab() {
                           <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />
                         ) : (
                           <>
-                            <Button size="sm" variant="ghost" onClick={() => openEdit(b)} title="Edit banner"
-                              className={`${iconBtn} hover:text-blue-400`}>
-                              <Pencil className="w-3 h-3" />
-                            </Button>
+                            {(b.is_active || isWaiting(b)) && (
+                              <Button size="sm" variant="ghost" onClick={() => openEdit(b)} title="Edit banner"
+                                className={`${iconBtn} hover:text-blue-400`}>
+                                <Pencil className="w-3 h-3" />
+                              </Button>
+                            )}
                             {b.is_active ? (
                               <Button size="sm" variant="ghost" onClick={() => askTurnOff(b)}
                                 className="h-7 px-3 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 text-xs">
@@ -531,20 +542,13 @@ export default function BannersTab() {
                               <Button size="sm" variant="ghost" onClick={() => askCancelSchedule(b)}
                                 className="h-7 px-3 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 text-xs">
                                 <Power className="w-3 h-3" />
-                                <span className="ml-1">Cancel schedule</span>
+                                <span className="ml-1">Turn off</span>
                               </Button>
                             ) : (
-                              <>
-                                <Button size="sm" variant="ghost" onClick={() => askDelete(b)} title="Delete banner"
-                                  className={`${iconBtn} hover:text-red-400`}>
-                                  <Trash2 className="w-3 h-3" />
-                                </Button>
-                                <Button size="sm" onClick={() => askActivate(b)}
-                                  className="h-7 px-3 bg-emerald-700 hover:bg-emerald-600 text-white text-xs">
-                                  <PlayCircle className="w-3 h-3" />
-                                  <span className="ml-1">{startsLater(b) ? "Schedule" : "Make active"}</span>
-                                </Button>
-                              </>
+                              <Button size="sm" variant="ghost" onClick={() => askDelete(b)} title="Delete from history"
+                                className={`${iconBtn} hover:text-red-400`}>
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
                             )}
                           </>
                         )}
@@ -616,7 +620,7 @@ function BannerFormModal({
   editing: Banner | null;
   saving: boolean;
   onCancel: () => void;
-  onSave: (activateAfter: boolean) => void;
+  onSave: () => void;
 }) {
   const [reach, setReach] = useState<Reach | null>(null);
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm({ ...form, [key]: value });
@@ -640,7 +644,6 @@ function BannerFormModal({
     };
   }, [form.minVersion, form.maxVersion, form.platform]);
 
-  const canActivate = editing === null || (!editing.is_active && !isWaiting(editing));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
@@ -651,7 +654,7 @@ function BannerFormModal({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              onSave(false);
+              onSave();
             }}
             className="space-y-3"
           >
@@ -662,8 +665,7 @@ function BannerFormModal({
                   <button
                     key={k.kind}
                     type="button"
-                    // Alerts default to "can't close"; the others to "can close".
-                    onClick={() => setForm({ ...form, kind: k.kind, dismissible: k.kind !== "ALERT" })}
+                    onClick={() => setForm({ ...form, kind: k.kind })}
                     className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                       form.kind === k.kind
                         ? "bg-emerald-700 border-emerald-600 text-white"
@@ -746,12 +748,6 @@ function BannerFormModal({
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-zinc-300">
-              <input type="checkbox" checked={form.dismissible} onChange={(e) => set("dismissible", e.target.checked)}
-                className="h-4 w-4 accent-emerald-600 cursor-pointer" />
-              Users can close it
-            </label>
-
             <p className="text-xs text-zinc-500">
               {reach
                 ? `Reaches about ${reach.users} of ${reach.total_users} users (from the app version each phone last reported).`
@@ -763,17 +759,10 @@ function BannerFormModal({
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={saving}
-                className={editing ? "bg-blue-700 hover:bg-blue-600 text-white" : "bg-zinc-700 hover:bg-zinc-600 text-white"}>
-                {saving && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-                {editing ? "Save" : "Save, turned off"}
+                className={editing ? "bg-blue-700 hover:bg-blue-600 text-white" : "bg-emerald-700 hover:bg-emerald-600 text-white"}>
+                {saving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : !editing && <PlayCircle className="w-3 h-3 mr-1" />}
+                {editing ? "Save" : "Save & Make active"}
               </Button>
-              {canActivate && (
-                <Button type="button" size="sm" disabled={saving} onClick={() => onSave(true)}
-                  className="bg-emerald-700 hover:bg-emerald-600 text-white">
-                  {saving ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <PlayCircle className="w-3 h-3 mr-1" />}
-                  Save & Make active
-                </Button>
-              )}
             </div>
           </form>
 
@@ -809,7 +798,7 @@ function BannerPreview({ form }: { form: Form }) {
                   </span>
                 )}
               </div>
-              {form.dismissible && <X className="w-3.5 h-3.5 text-gray-500 shrink-0" />}
+              <X className="w-3.5 h-3.5 text-gray-500 shrink-0" />
             </div>
             <div className="mt-2.5 space-y-2">
               <div className="h-14 rounded-xl bg-white border border-gray-200" />
