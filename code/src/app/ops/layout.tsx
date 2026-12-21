@@ -17,6 +17,7 @@ import {
   BarChart2,
   Sparkles,
   KeyRound,
+  Download,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
@@ -176,6 +177,17 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           >
             <List className="w-4 h-4" />
             <span className="hidden sm:inline">Bulk</span>
+          </Link>
+          <Link
+            href="/ops/issue-importer"
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
+              pathname.startsWith("/ops/issue-importer")
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            }`}
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Issue Data Importer</span>
           </Link>
           <button
             onClick={handleLogout}
