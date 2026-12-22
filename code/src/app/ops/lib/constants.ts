@@ -235,10 +235,10 @@ export const ADMIN_API = {
   importUploaded: (dumpId: number) => `${BASE_URL}/admin/issues/import/dumps/${dumpId}/uploaded`,
   /** The dumps (files) of a platform, newest first */
   importDumps: (platform: string) => `${BASE_URL}/admin/issues/import/dumps/${platform}`,
+  /** The runs (import jobs) of a platform, newest first */
+  importJobs: (platform: string) => `${BASE_URL}/admin/issues/import/jobs/${platform}`,
   /** Part 3: import all new files of a platform */
   importStart: (platform: string) => `${BASE_URL}/admin/issues/import/dumps/${platform}/import`,
   /** Part 3: a job's status and counts */
   importJob: (jobId: number) => `${BASE_URL}/admin/issues/import/${jobId}`,
-  /** Part 3: what happened to each issue of a job */
-  importJobStatus: (jobId: number) => `${BASE_URL}/admin/issues/import/${jobId}/status`,
 };

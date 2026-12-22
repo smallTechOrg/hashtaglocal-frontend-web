@@ -1,14 +1,18 @@
 // Types for the /admin/issues/import API (Issue Data Importer, tech design Parts 1 and 3).
 
 /** The platforms the importer reads. The values are the backend's IssueImportSource names. */
-export const IMPORT_PLATFORMS: { value: string; label: string; canUpload: boolean }[] = [
+export const IMPORT_PLATFORMS: {
+  value: string;
+  label: string;
+  canUpload: boolean;
+}[] = [
   { value: "TYG", label: "Track Your Garbage", canUpload: true },
   { value: "BBMP", label: "BBMP Sahaaya", canUpload: false },
 ];
 
-export type DumpStatus = "UPLOADING" | "UPLOADED" | "IMPORT_FAILED" | "IMPORTED";
+export type DumpStatus =
+  "UPLOADING" | "UPLOADED" | "IMPORT_FAILED" | "IMPORTED";
 export type JobStatus = "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
-export type RecordResult = "SUCCESS" | "UPDATED" | "SKIPPED" | "FAILED";
 
 export interface DataDump {
   dump_id: number;
@@ -46,9 +50,6 @@ export interface ImportJob {
   skipped_count: number;
   failure_count: number;
   data_dump_ids: number[] | null;
-}
-
-export interface ImportRecordStatus {
-  source_issue_id: string;
-  import_status: RecordResult;
+  /** The version of the platform mapper this job used (null for older jobs). */
+  mapper_version: number | null;
 }
