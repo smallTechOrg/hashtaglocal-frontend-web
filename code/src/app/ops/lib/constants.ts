@@ -204,6 +204,30 @@ export const ADMIN_API = {
 
   /** Send a push notification to every user with an active device token */
   notification: `${BASE_URL}/admin/notification`,
+
+  // ---- In-app banners (Notification → In-app banners) ----
+
+  /** GET every banner (newest first, with state and seen/closed counts). POST: save a new one, turned off */
+  banners: `${BASE_URL}/admin/banners`,
+
+  /** PUT: edit a banner. DELETE: delete a banner that is off */
+  banner: (id: number) => `${BASE_URL}/admin/banners/${id}`,
+
+  /** POST: make this the one active banner (the one active before is turned off) */
+  bannerActivate: (id: number) => `${BASE_URL}/admin/banners/${id}/activate`,
+
+  /** POST: turn a banner off */
+  bannerDeactivate: (id: number) => `${BASE_URL}/admin/banners/${id}/deactivate`,
+
+  /** GET ?min_version&max_version&platform: how many users a banner would reach */
+  bannerReach: (params: { minVersion?: string; maxVersion?: string; platform?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.minVersion) qs.set("min_version", params.minVersion);
+    if (params.maxVersion) qs.set("max_version", params.maxVersion);
+    if (params.platform) qs.set("platform", params.platform);
+    const s = qs.toString();
+    return `${BASE_URL}/admin/banners/reach${s ? `?${s}` : ""}`;
+  },
   // ---- AI prompts (read-only view of the bulletin AI prompt templates) ----
 
   /** Read the AI prompt templates currently in use */
