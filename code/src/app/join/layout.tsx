@@ -15,8 +15,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: `${siteUrl}/logo-green.png`,
-        width: 1200,
-        height: 630,
+        // The logo's real size (see the root layout).
+        width: 202,
+        height: 281,
         alt: "#local - Community Connection Platform",
         type: "image/png",
       },
