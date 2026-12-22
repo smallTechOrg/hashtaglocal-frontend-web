@@ -16,15 +16,19 @@ const STATUS_STYLE: Record<string, string> = {
   REVOKED: "text-red-400",
 };
 
+/** The backend sends a zone-less UTC timestamp (Cloud Run runs in UTC), same as the AI Provider page. */
 function fmtTime(iso: string): string {
-  const d = new Date(iso);
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
 }
 
 export default function KarmaPage() {
   const [data, setData] = useState<AdminKarmaPage | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  // Bumped by the refresh button so the reload goes through the effect and is aborted with it.
+  const [reloadKey, setReloadKey] = useState(0);
 
   // The input is what's typed; the filter is applied on Enter / Apply, so each keystroke
   // doesn't fire a request.
@@ -34,6 +38,8 @@ export default function KarmaPage() {
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
+      setError(null);
+      setData(null);
       try {
         const res = await adminFetch(ADMIN_API.karmaTransactions(userFilter, page, PAGE_SIZE), {
           signal,
@@ -43,7 +49,9 @@ export default function KarmaPage() {
         setData(json.data ?? null);
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        toast.error(`Failed to load karma log: ${err}`);
+        const message = err instanceof Error ? err.message : String(err);
+        setError(message);
+        toast.error(`Failed to load karma log: ${message}`);
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -55,12 +63,12 @@ export default function KarmaPage() {
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [load, reloadKey]);
 
   function applyFilter() {
     const trimmed = userInput.trim();
     const id = trimmed === "" ? null : Number(trimmed);
-    if (id !== null && (!Number.isInteger(id) || id <= 0)) {
+    if (id !== null && (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(id) || id <= 0)) {
       toast.error("User id must be a positive number");
       return;
     }
@@ -92,7 +100,7 @@ export default function KarmaPage() {
           Apply
         </Button>
 
-        <Button onClick={() => load()} variant="ghost" size="sm" className="text-zinc-400">
+        <Button onClick={() => setReloadKey((k) => k + 1)} variant="ghost" size="sm" className="text-zinc-400">
           <RefreshCw className="w-4 h-4" />
         </Button>
 
@@ -103,6 +111,15 @@ export default function KarmaPage() {
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
           <Loader2 className="w-8 h-8 text-white animate-spin" />
           <p className="text-zinc-400 text-sm">Loading karma log…</p>
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+          <Award className="w-12 h-12 text-red-400" />
+          <p className="text-zinc-300 font-medium">Couldn&apos;t load the karma log</p>
+          <p className="text-zinc-500 text-sm">{error}</p>
+          <Button onClick={() => setReloadKey((k) => k + 1)} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs">
+            Retry
+          </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
