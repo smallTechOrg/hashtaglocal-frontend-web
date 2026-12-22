@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
+import BannersTab from "./BannersTab";
 
 type NotificationType = "BROADCAST" | "CHAT" | "ISSUE_DETAIL";
 
@@ -31,7 +32,7 @@ async function errorMessage(res: Response): Promise<string> {
   }
 }
 
-export default function NotificationPage() {
+function PushNotificationForm() {
   const [type, setType] = useState<NotificationType>("BROADCAST");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -162,5 +163,59 @@ export default function NotificationPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+type Tab = "push" | "banners";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "push", label: "Push notifications" },
+  { id: "banners", label: "In-app banners" },
+];
+
+/** Notification: a one-off push notification, or the banners shown inside the app. */
+export default function NotificationPage() {
+  const [tab, setTab] = useState<Tab>("push");
+
+  // ?tab=banners opens the banners tab directly (and survives a reload).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "banners") setTab("banners");
+  }, []);
+
+  function choose(next: Tab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "banners") url.searchParams.set("tab", "banners");
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <>
+      <div className="border-b border-zinc-800 px-4">
+        <div className="mx-auto flex max-w-4xl gap-5 text-sm" role="tablist">
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => choose(t.id)}
+                className={`border-b-2 px-0.5 py-3 transition ${
+                  active
+                    ? "border-zinc-200 font-semibold text-white"
+                    : "border-transparent text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {tab === "push" ? <PushNotificationForm /> : <BannersTab />}
+    </>
   );
 }
