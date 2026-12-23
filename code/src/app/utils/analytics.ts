@@ -22,12 +22,9 @@ export enum EventAction {
   // Issue actions
   ISSUE_VIEW = 'issue_view',
   ISSUE_FILTER = 'issue_filter',
-  ISSUE_EDIT = 'issue_edit',
-  ISSUE_SHARE = 'issue_share',
   ISSUE_MEDIA_VIEW = 'issue_media_view',
   
   // Dashboard actions
-  MAP_INTERACTION = 'map_interaction',
   MAP_MARKER_CLICK = 'map_marker_click',
   MAP_ZOOM = 'map_zoom',
   MAP_PAN = 'map_pan',
