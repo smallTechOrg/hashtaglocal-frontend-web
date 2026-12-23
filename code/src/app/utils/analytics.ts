@@ -137,34 +137,6 @@ export function trackIssueFilter(filterType: string, filterValue: string): void 
   });
 }
 
-export function trackIssueEdit(issueId: string | number): void {
-  trackEvent(EventAction.ISSUE_EDIT, {
-    event_category: EventCategory.ISSUE,
-    event_label: `Edit Issue ${issueId}`,
-    issue_id: issueId,
-  });
-}
-
-export function trackIssueShare(issueId: string | number, method: string = 'copy_link'): void {
-  trackEvent(EventAction.ISSUE_SHARE, {
-    event_category: EventCategory.ISSUE,
-    event_label: `Share Issue ${issueId}`,
-    issue_id: issueId,
-    share_method: method,
-  });
-}
-
-/**
- * Track map interactions
- */
-export function trackMapInteraction(interactionType: string, details?: Record<string, string | number | boolean | undefined>): void {
-  trackEvent(EventAction.MAP_INTERACTION, {
-    event_category: EventCategory.USER_INTERACTION,
-    event_label: interactionType,
-    ...details,
-  });
-}
-
 export function trackMapMarkerClick(issueId: string | number, issueType?: string): void {
   trackEvent(EventAction.MAP_MARKER_CLICK, {
     event_category: EventCategory.USER_INTERACTION,
