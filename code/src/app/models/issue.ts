@@ -66,4 +66,6 @@ export interface Issue {
     created_at?: string;
     updated_at?: string;
   }>;
+  /** The platform an imported issue came from (TYG, BBMP); absent for our users' reports. */
+  source?: string | null;
 }
