@@ -148,7 +148,7 @@ export default function KarmaPage() {
                     <p className="text-xs text-zinc-600">#{t.user_id}</p>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-zinc-300">{t.type}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-zinc-200">+{t.points}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-zinc-200">{t.points}</td>
                   <td className={`px-4 py-3 whitespace-nowrap ${STATUS_STYLE[t.status] ?? "text-zinc-400"}`}>
                     {t.status}
                   </td>
