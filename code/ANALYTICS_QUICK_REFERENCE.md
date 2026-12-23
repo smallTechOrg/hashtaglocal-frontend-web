@@ -21,7 +21,6 @@ All analytics are automatically tracked! No additional setup needed - the system
 
 ### ✅ Issue Details
 - Issue views (with ID and type)
-- Share/copy link
 - Google Maps clicks
 - Edit actions
 - Media views
@@ -47,7 +46,6 @@ All analytics are automatically tracked! No additional setup needed - the system
 | `click` | user_interaction | Any tracked button/link |
 | `issue_view` | issue | Issue detail page load |
 | `issue_filter` | filter | Filter change |
-| `issue_share` | issue | Copy link action |
 | `map_marker_click` | user_interaction | Map marker click |
 | `filter_change` | filter | Any filter change |
 | `api_error` | error | API failures |
