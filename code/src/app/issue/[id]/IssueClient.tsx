@@ -11,6 +11,7 @@ import { trackIssueView, trackError, trackExternalLink, EventCategory } from "..
 import { useAnalytics } from "../../context/AnalyticsContext";
 import { BASE_URL } from "../../constants/api";
 import { extractIssueId } from "../../../utils/issueSlug";
+import { issueSourceLabel } from "../../../utils/issueSource";
 import { getAccessToken } from "../../ops/lib/auth";
 
 interface IssueResponse {
@@ -202,6 +203,8 @@ export default function IssueClient({
   const hashtags = issue?.location?.locality?.hashtags || [];
   const locationLabel = issue?.location?.colloquial_name || issue?.location?.address || "Unknown location";
   const isResolved = issue?.status === "RESOLVED";
+  // Where an imported issue came from (TYG's licence requires this credit).
+  const sourceLabel = issueSourceLabel(issue?.source);
   const STATUS_DISPLAY: Record<string, { label: string; className: string }> = {
     OPEN:     { label: "🔴 Open",          className: "story-badge-open" },
     ONHOLD:   { label: "⏳ ONHOLD",        className: "story-badge-onhold" },
@@ -295,6 +298,7 @@ export default function IssueClient({
                 )}
                 <span className="story-meta-item">📅 {formatDate(issue.created_at)}</span>
                 {hydrated && <span className="story-meta-item">⏱️ {formatTimeAgo(issue.created_at)}</span>}
+                {sourceLabel && <span className="story-meta-item">{sourceLabel}</span>}
               </div>
               {hashtags.length > 0 && (
                 <div className="story-tags">

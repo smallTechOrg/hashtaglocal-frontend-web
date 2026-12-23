@@ -250,4 +250,19 @@ export const ADMIN_API = {
   metricsOpsSummary: `${BASE_URL}/admin/metrics/ops-summary`,
   /** The app version each user is on now: count per version and the list of users */
   metricsAppVersions: `${BASE_URL}/admin/metrics/app-versions`,
+
+  // ---- Issue Data Importer ----
+
+  /** Part 1: ask for an upload link for a TYG file */
+  importUploadUrl: `${BASE_URL}/admin/issues/import/dumps/upload-url`,
+  /** Part 1: mark an uploaded file as done */
+  importUploaded: (dumpId: number) => `${BASE_URL}/admin/issues/import/dumps/${dumpId}/uploaded`,
+  /** The dumps (files) of a platform, newest first */
+  importDumps: (platform: string) => `${BASE_URL}/admin/issues/import/dumps/${platform}`,
+  /** The runs (import jobs) of a platform, newest first */
+  importJobs: (platform: string) => `${BASE_URL}/admin/issues/import/jobs/${platform}`,
+  /** Part 3: import all new files of a platform */
+  importStart: (platform: string) => `${BASE_URL}/admin/issues/import/dumps/${platform}/import`,
+  /** Part 3: a job's status and counts */
+  importJob: (jobId: number) => `${BASE_URL}/admin/issues/import/${jobId}`,
 };
