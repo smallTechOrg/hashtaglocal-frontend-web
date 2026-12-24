@@ -49,7 +49,6 @@ Events are organized into the following categories:
 
 #### Issue Detail Page
 - Issue view (with ID and type)
-- Copy link (share tracking)
 - Open in Google Maps
 - Edit issue
 - Image view

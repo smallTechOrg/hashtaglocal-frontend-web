@@ -84,23 +84,3 @@ export function getWebSiteSchema(baseUrl: string): WebSiteSchema {
     description: "Discover and engage with local community issues",
   };
 }
-
-// Local business schema generator (available for future use)
-// Can be used if you add location-specific pages for different neighborhoods
-export function getLocalBusinessSchema(baseUrl: string) {
-  return {
-    //  Schema.org context
-    "@context": "https://schema.org",
-    // SEO: LocalBusiness type helps Google show your business in local search results
-    "@type": "LocalBusiness",
-    // SEO: Business name for local search
-    name: "#local",
-    url: baseUrl,
-    description: "Location-based community engagement platform",
-    telephone: "",
-    // SEO: Area served - tells Google where your business operates (affects local search visibility)
-    areaServed: "India",
-    // SEO: Image for local business card/knowledge panel
-    image: `${baseUrl}/logo-black.png`,
-  };
-}

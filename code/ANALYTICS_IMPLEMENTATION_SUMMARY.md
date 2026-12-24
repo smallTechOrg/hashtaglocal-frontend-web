@@ -25,7 +25,6 @@ A comprehensive analytics tracking system has been set up for your #local applic
 
 #### 🔍 Issue Details
 - ✅ Issue page views (with ID and type)
-- ✅ Share/copy link actions
 - ✅ Google Maps link clicks
 - ✅ Image interactions
 - ✅ Edit actions
@@ -120,7 +119,6 @@ All tracking is automatic. Just:
 | `click` | Button and link clicks |
 | `issue_view` | Issue detail page views |
 | `issue_filter` | Filter changes |
-| `issue_share` | Share/copy actions |
 | `map_marker_click` | Map marker interactions |
 | `filter_change` | Any filter modification |
 | `api_error` | API failures |
