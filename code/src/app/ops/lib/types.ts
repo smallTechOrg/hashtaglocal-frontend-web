@@ -305,3 +305,25 @@ export interface AdminBulletin {
   summary: string | null;
   quiz_id: number | null;
 }
+
+/** One row of the karma log. */
+export interface AdminKarmaTransaction {
+  id: number;
+  user_id: number;
+  username: string | null;
+  points: number;
+  /** REPORT, VERIFY, REPORTED_ISSUE_VERIFIED, RESOLVE, DAILY_LOGIN or QUIZ_CORRECT */
+  type: string;
+  /** PENDING, EARNED or REVOKED */
+  status: string;
+  /** The issue action this came from; null for daily login and quiz karma. */
+  reference_action_id: number | null;
+  created_at: string;
+}
+
+export interface AdminKarmaPage {
+  items: AdminKarmaTransaction[];
+  page: number;
+  size: number;
+  total: number;
+}
