@@ -83,13 +83,23 @@ const iconBtn = "h-7 px-2 text-zinc-400 hover:bg-zinc-800";
 
 // ---- Helpers ----
 
+/** The backend's reason: {"message"} here, or the global {"error": {"message", "errors": [...]}}. */
 async function errorMessage(res: Response): Promise<string> {
   try {
     const body = await res.json();
-    return body?.error?.message ?? body?.message ?? `${res.status}`;
+    const fields: string[] = (body?.error?.errors ?? [])
+      .map((e: { message?: string }) => e?.message)
+      .filter(Boolean);
+    if (fields.length > 0) return fields.join("; ");
+    return body?.message ?? body?.error?.message ?? `${res.status}`;
   } catch {
     return `${res.status}`;
   }
+}
+
+/** A failed request that never got an answer (offline, session expired). */
+function thrownMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 /** 919689900002 -> +91 96899 00002; @handle for X. */
@@ -159,7 +169,7 @@ export default function ComplaintChannelsPage() {
       if (err instanceof DOMException && err.name === "AbortError") return;
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      toast.error(`Failed to load complaint channels: ${message}`);
+      toast.error(`Couldn't load complaint channels: ${message}`);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -205,6 +215,8 @@ export default function ComplaintChannelsPage() {
       toast.success(editing ? "Channel saved" : "Channel added");
       closeForm();
       setReloadKey((k) => k + 1);
+    } catch (err: unknown) {
+      toast.error(`Couldn't save: ${thrownMessage(err)}`);
     } finally {
       setSaving(false);
     }
@@ -225,6 +237,8 @@ export default function ComplaintChannelsPage() {
       const saved: Channel = await res.json();
       setChannels((list) => list.map((x) => (x.id === saved.id ? saved : x)));
       toast.success(saved.active ? "The app offers it again" : "The app no longer offers it");
+    } catch (err: unknown) {
+      toast.error(`Couldn't change it: ${thrownMessage(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -240,6 +254,8 @@ export default function ComplaintChannelsPage() {
       }
       setChannels((list) => list.filter((x) => x.id !== c.id));
       toast.success("Channel deleted");
+    } catch (err: unknown) {
+      toast.error(`Couldn't delete: ${thrownMessage(err)}`);
     } finally {
       setBusyId(null);
     }
@@ -257,7 +273,9 @@ export default function ComplaintChannelsPage() {
         <Button onClick={() => setReloadKey((k) => k + 1)} variant="ghost" size="sm" className="text-zinc-400">
           <RefreshCw className="w-4 h-4" />
         </Button>
-        <span className="ml-auto text-xs text-zinc-500">{channels.length} channels</span>
+        <span className="ml-auto text-xs text-zinc-500">
+          {channels.length} {channels.length === 1 ? "channel" : "channels"}
+        </span>
       </div>
 
       <p className="text-sm text-zinc-500 max-w-3xl">
