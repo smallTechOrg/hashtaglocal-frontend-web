@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p style={{ color: "#555", marginBottom: "2rem" }}>
-        <strong>Effective Date:</strong> 1 April, 2026
+        <strong>Effective Date:</strong> 28 December, 2026
       </p>
 
       <p style={{ marginBottom: "1.5rem" }}>
@@ -93,6 +93,9 @@ export default function PrivacyPage() {
           <strong>Google Login (OAuth):</strong> Used to provide a secure and easy way for you to access your
           account.
         </li>
+        <li>
+          <strong>Google Workspace:</strong> Used to send you emails.
+        </li>
       </ul>
       <p style={{ marginBottom: "2rem" }}>
         These third parties may collect information such as your IP address or advertising ID. We encourage you to
@@ -114,6 +117,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           To facilitate specific app features like location-based services or photo uploads (Camera).
+        </li>
+        <li>
+          To send you emails about #local, such as product updates and our newsletter. Every newsletter has an
+          unsubscribe link.
         </li>
       </ul>
 
