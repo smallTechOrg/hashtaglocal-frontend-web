@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import BannersTab from "./BannersTab";
+import NewsletterTab from "./NewsletterTab";
 
 type NotificationType = "BROADCAST" | "CHAT" | "ISSUE_DETAIL";
 
@@ -166,27 +167,29 @@ function PushNotificationForm() {
   );
 }
 
-type Tab = "push" | "banners";
+type Tab = "push" | "banners" | "newsletter";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "push", label: "Push notifications" },
   { id: "banners", label: "In-app banners" },
+  { id: "newsletter", label: "Newsletter" },
 ];
 
-/** Notification: a one-off push notification, or the banners shown inside the app. */
+/** Notification: a one-off push notification, the banners inside the app, or the newsletter's readers. */
 export default function NotificationPage() {
   const [tab, setTab] = useState<Tab>("push");
 
-  // ?tab=banners opens the banners tab directly (and survives a reload).
+  // ?tab=banners or ?tab=newsletter opens that tab directly (and survives a reload).
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "banners") setTab("banners");
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted === "banners" || wanted === "newsletter") setTab(wanted);
   }, []);
 
   function choose(next: Tab) {
     setTab(next);
     const url = new URL(window.location.href);
-    if (next === "banners") url.searchParams.set("tab", "banners");
-    else url.searchParams.delete("tab");
+    if (next === "push") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
     window.history.replaceState(null, "", url);
   }
 
@@ -215,7 +218,9 @@ export default function NotificationPage() {
           })}
         </div>
       </div>
-      {tab === "push" ? <PushNotificationForm /> : <BannersTab />}
+      {tab === "push" && <PushNotificationForm />}
+      {tab === "banners" && <BannersTab />}
+      {tab === "newsletter" && <NewsletterTab />}
     </>
   );
 }

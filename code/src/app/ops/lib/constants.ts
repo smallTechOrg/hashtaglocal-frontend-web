@@ -205,6 +205,11 @@ export const ADMIN_API = {
   /** Send a push notification to every user with an active device token */
   notification: `${BASE_URL}/admin/notification`,
 
+  // ---- Newsletter (Notification → Newsletter) ----
+
+  /** GET: the users' email addresses as CSV, for mail0's list import */
+  newsletterEmails: `${BASE_URL}/admin/newsletter/emails.csv`,
+
   // ---- In-app banners (Notification → In-app banners) ----
 
   /** GET every banner (newest first, with state and seen/closed counts). POST: save a new one, turned off */
