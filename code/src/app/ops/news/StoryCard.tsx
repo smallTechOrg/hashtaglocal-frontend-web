@@ -55,6 +55,8 @@ export default function StoryCard({
   const approved = story.status === "APPROVED";
   const pending = story.status === "PENDING";
   const verdict = story.verdict && VERDICTS[story.verdict];
+  // A story that was public may have been right, so the filter does not learn from taking it down.
+  const whyLabel = approved ? "Why? (optional)" : "Why? This teaches the filter (optional)";
   const when = formatDateRange(story.starts_on, story.ends_on);
   /** The filter left something out that the public must see, so it is written before approving. */
   const missing = [
@@ -146,8 +148,8 @@ export default function StoryCard({
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setRejecting(false)}
               maxLength={500}
-              aria-label="Why? This teaches the filter (optional)"
-              placeholder="Why? This teaches the filter (optional)"
+              aria-label={whyLabel}
+              placeholder={whyLabel}
               className="h-8 flex-1 min-w-[12rem] text-sm bg-zinc-800 border-zinc-700 text-zinc-200"
             />
             <Button type="submit" size="sm" disabled={busy} className="bg-red-700 hover:bg-red-600 text-white">

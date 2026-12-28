@@ -69,17 +69,20 @@ export default function NewsPage() {
     setReloadKey((k) => k + 1);
   }
 
-  /** Takes a decided story off the list. */
+  /** Takes a decided story off the list. An older version of it may be waiting again. */
   function handleDone(story: NewsStory) {
-    // An older version of it may be waiting again.
-    if (story.replaces) return show(view, page);
-    if (story.status === "APPROVED") setPendingCount(null);
     setLoaded((prev) =>
       prev?.stories.some((s) => s.id === story.id)
         ? { ...prev, stories: prev.stories.filter((s) => s.id !== story.id), total: prev.total - 1 }
         : prev,
     );
-    if (story.status === "PENDING") setPendingCount((n) => (n ? n - 1 : n));
+    if (view.status === "PENDING") {
+      setReloadKey((k) => k + 1);
+    } else {
+      adminJson<NewsStoryPage>(ADMIN_API.newsStories("PENDING", 0, 1))
+        .then((result) => setPendingCount(result.total))
+        .catch(() => setPendingCount(null)); // a wrong number is worse than none
+    }
   }
 
   function handleSaved(saved: NewsStory) {
