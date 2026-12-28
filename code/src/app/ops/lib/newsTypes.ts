@@ -5,6 +5,7 @@ import { NewsSource } from "../../models/news";
 
 export interface NewsStory {
   id: number;
+  /** Headline, summary and hashtag may be empty until Ops fills them in. */
   headline: string;
   summary: string;
   category: string;
@@ -28,7 +29,7 @@ export interface NewsStory {
   source_title: string | null;
   source: { id: number; name: string; official: boolean; show_in_app: boolean };
   other_sources: NewsSource[];
-  /** The story in the app that this one updates. */
+  /** The older version, public or also waiting; approving this one retires it. */
   replaces: { id: number; headline: string; summary: string; ends_on: string | null } | null;
   review_note: string | null;
 }

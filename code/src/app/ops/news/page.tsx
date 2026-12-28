@@ -71,6 +71,9 @@ export default function NewsPage() {
 
   /** Takes a decided story off the list. */
   function handleDone(story: NewsStory) {
+    // An older version of it may be waiting again.
+    if (story.replaces) return show(view, page);
+    if (story.status === "APPROVED") setPendingCount(null);
     setLoaded((prev) =>
       prev?.stories.some((s) => s.id === story.id)
         ? { ...prev, stories: prev.stories.filter((s) => s.id !== story.id), total: prev.total - 1 }

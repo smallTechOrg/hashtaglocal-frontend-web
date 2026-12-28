@@ -56,6 +56,12 @@ export default function StoryCard({
   const pending = story.status === "PENDING";
   const verdict = story.verdict && VERDICTS[story.verdict];
   const when = formatDateRange(story.starts_on, story.ends_on);
+  /** The filter left something out that the public must see, so it is written before approving. */
+  const missing = [
+    !story.headline && "headline",
+    !story.summary && "summary",
+    !story.hashtag && "hashtag",
+  ].filter(Boolean);
   /** Why approving it is not enough to show it. */
   const hidden = !story.source.show_in_app
     ? "Its source is turned off in the app (see Setup)."
@@ -86,7 +92,7 @@ export default function StoryCard({
 
   return (
     <article
-      aria-label={story.headline}
+      aria-label={story.headline || story.source_title || "No headline"}
       className="grid gap-5 lg:grid-cols-[3fr_2fr] rounded-lg border border-zinc-800 bg-zinc-900/50 p-4"
     >
       <div className="min-w-0 flex flex-col gap-3">
@@ -97,7 +103,7 @@ export default function StoryCard({
           <Badge variant="outline" className="border-zinc-700 text-zinc-300">
             {newsCategory(story.category).label}
           </Badge>
-          <span className="text-zinc-200">{story.hashtag}</span>
+          {story.hashtag && <span className="text-zinc-200">{story.hashtag}</span>}
           {story.place && <span>· {story.place}</span>}
         </div>
 
@@ -114,7 +120,9 @@ export default function StoryCard({
           )}
           <div className={story.replaces ? "min-w-0 rounded-md border border-zinc-600 p-3" : ""}>
             {story.replaces && <p className={labelClass}>New version</p>}
-            <h2 className="text-base leading-snug font-semibold text-zinc-100 break-words">{story.headline}</h2>
+            <h2 className="text-base leading-snug font-semibold text-zinc-100 break-words">
+              {story.headline || <span className="text-zinc-500">{story.source_title || "No headline"}</span>}
+            </h2>
             <p className="text-sm leading-snug text-zinc-300 mt-1 break-words">{story.summary}</p>
             <p className="text-xs text-zinc-400 mt-2">
               <span className="text-zinc-200">{when || "No dates"}</span>
@@ -123,6 +131,11 @@ export default function StoryCard({
             </p>
           </div>
         </div>
+        {missing.length > 0 && (
+          <p className="text-xs text-amber-400">
+            To show it, first fill in its {new Intl.ListFormat("en").format(missing as string[])}.
+          </p>
+        )}
         {hidden && <p className="text-xs text-amber-400">{hidden}</p>}
 
         {rejecting ? (
@@ -148,7 +161,7 @@ export default function StoryCard({
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             {!approved && (
-              <Button size="sm" onClick={approve} disabled={busy} className="bg-emerald-700 hover:bg-emerald-600 text-white">
+              <Button size="sm" onClick={approve} disabled={busy || missing.length > 0} className="bg-emerald-700 hover:bg-emerald-600 text-white">
                 {busy ? <Loader2 className="animate-spin" /> : <Check />}
                 {pending ? "Approve" : "Bring back"}
               </Button>
