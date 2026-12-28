@@ -2,6 +2,7 @@
 const SOURCE_LABELS: Record<string, string> = {
   TYG: "Track Your Garbage",
   BBMP: "BBMP Sahaaya",
+  NAMMAKASA: "NammaKasa",
 };
 
 export function issueSourceLabel(source?: string | null): string | null {
