@@ -228,6 +228,14 @@ export const ADMIN_API = {
     const s = qs.toString();
     return `${BASE_URL}/admin/banners/reach${s ? `?${s}` : ""}`;
   },
+
+  // ---- Complaint channels (each city's WhatsApp number the app offers on the issue page) ----
+
+  /** GET every channel (by city, then platform). POST: add one */
+  complaintChannels: `${BASE_URL}/admin/complaint-channels`,
+
+  /** PUT: edit a channel. DELETE: delete it */
+  complaintChannel: (id: number) => `${BASE_URL}/admin/complaint-channels/${id}`,
   // ---- AI prompts (read-only view of the bulletin AI prompt templates) ----
 
   /** Read the AI prompt templates currently in use */

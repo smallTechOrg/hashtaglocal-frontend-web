@@ -18,6 +18,7 @@ import {
   Sparkles,
   KeyRound,
   Award,
+  MessageCircle,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
@@ -166,6 +167,17 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           >
             <Megaphone className="w-4 h-4" />
             <span className="hidden sm:inline">Notification</span>
+          </Link>
+          <Link
+            href="/ops/complaint-channels"
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
+              pathname === "/ops/complaint-channels"
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            }`}
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span className="hidden sm:inline">Complaints</span>
           </Link>
           <Link
             href="/ops/metrics"
