@@ -35,6 +35,10 @@ const MAP_STYLES: google.maps.MapTypeStyle[] = [
 // instantly (no geolocation round-trip) and the experience stays consistent.
 const CITY_STORAGE_KEY = "htl_selected_city";
 
+// Fixed empty values: a new one on every render would redraw the markers and refit the map.
+const NO_SUBFILTERS = new Set<string>();
+const NO_ITEMS: MapItem[] = [];
+
 function readSavedCity(): string | null {
   if (typeof window === "undefined") return null;
   try {
@@ -52,8 +56,13 @@ function cityMatches(item: MapItem, city: string): boolean {
   );
 }
 
+/** Where the item is on the map; null for news, which has no coordinates. */
+function itemPosition(item: MapItem): google.maps.LatLngLiteral | null {
+  return item.lat != null && item.lng != null ? { lat: item.lat, lng: item.lng } : null;
+}
+
 export default function MapExplorer() {
-  const { issues, events, loading } = useMapData();
+  const { issues, events, news, loading, newsStatus } = useMapData();
 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<google.maps.Map | null>(null);
@@ -62,10 +71,11 @@ export default function MapExplorer() {
 
   // What's plotted on the map. "all" = issues + events together (the default).
   const [mapFilter, setMapFilter] = useState<MapFilterId>("all");
-  // Per-type category sub-filters (only used when mapFilter is issues/events).
+  // Per-type category sub-filters (not used when mapFilter is "all").
   const [subFilters, setSubFilters] = useState<Record<LayerId, Set<string>>>({
     issues: new Set(),
     events: new Set(),
+    news: new Set(),
   });
   const [selectedCity, setSelectedCity] = useState("%23india");
   // True until we've had a brief chance to resolve the viewer's nearby city, so the Chat panel
@@ -139,12 +149,13 @@ export default function MapExplorer() {
     }
   }, []);
 
-  // City options derived from both datasets.
+  // City options derived from every dataset.
   const cities: CityOption[] = useMemo(() => {
     const set = new Set<string>();
-    [...issues, ...events].forEach((it) =>
+    [...issues, ...events, ...news].forEach((it) =>
       (it.hashtags || []).forEach((h) => set.add(h.toLowerCase())),
     );
+    set.delete("#india"); // always the first option, and every news story carries it
     return [
       { label: "#india", value: "%23india" },
       ...Array.from(set)
@@ -154,7 +165,7 @@ export default function MapExplorer() {
           value: encodeURIComponent(tag),
         })),
     ];
-  }, [issues, events]);
+  }, [issues, events, news]);
 
   // Items in the selected city, per dataset.
   const cityIssues = useMemo(
@@ -165,44 +176,52 @@ export default function MapExplorer() {
     () => events.filter((it) => cityMatches(it, selectedCity)),
     [events, selectedCity],
   );
-
-  // Inline counts shown on the All/Issues/Events segment.
-  const filterCounts: Record<MapFilterId, number> = useMemo(
-    () => ({
-      all: cityIssues.length + cityEvents.length,
-      issues: cityIssues.length,
-      events: cityEvents.length,
-    }),
-    [cityIssues.length, cityEvents.length],
+  const cityNews = useMemo(
+    () => news.filter((it) => cityMatches(it, selectedCity)),
+    [news, selectedCity],
   );
 
-  // Category sub-filter counts for the active single-type filter (issues/events only).
-  const activeLayer: LayerId | null =
-    mapFilter === "issues" ? "issues" : mapFilter === "events" ? "events" : null;
-  const activeSubFilters = activeLayer ? subFilters[activeLayer] : new Set<string>();
+  // Inline counts shown on the All/Issues/Events/News segment.
+  const filterCounts: Record<MapFilterId, number> = useMemo(
+    () => ({
+      all: cityIssues.length + cityEvents.length + cityNews.length,
+      issues: cityIssues.length,
+      events: cityEvents.length,
+      news: cityNews.length,
+    }),
+    [cityIssues.length, cityEvents.length, cityNews.length],
+  );
+
+  // Category sub-filter counts for the active single-type filter (none on "all").
+  const activeLayer: LayerId | null = mapFilter === "all" ? null : mapFilter;
+  const activeSubFilters = activeLayer ? subFilters[activeLayer] : NO_SUBFILTERS;
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    const src = mapFilter === "events" ? cityEvents : cityIssues;
+    const src =
+      mapFilter === "events" ? cityEvents : mapFilter === "news" ? cityNews : cityIssues;
     src.forEach((it) => {
       const t = normalizeType(it.type);
       c[t] = (c[t] || 0) + 1;
     });
     return c;
-  }, [mapFilter, cityIssues, cityEvents]);
+  }, [mapFilter, cityIssues, cityEvents, cityNews]);
 
-  // Final visible markers: city + map filter + (per-type) category sub-filter.
+  // Final visible items: city + map filter + (per-type) category sub-filter. News counts only on its
+  // own tab: it has no markers, and news that arrives late must not redraw the map.
+  const shownNews = mapFilter === "news" ? cityNews : NO_ITEMS;
   const visibleItems = useMemo(() => {
     let base: MapItem[];
     if (mapFilter === "all") base = [...cityIssues, ...cityEvents];
     else if (mapFilter === "issues") base = cityIssues;
-    else base = cityEvents;
+    else if (mapFilter === "events") base = cityEvents;
+    else base = shownNews;
 
     if (activeLayer && activeSubFilters.size > 0) {
       base = base.filter((it) => activeSubFilters.has(normalizeType(it.type)));
     }
     return base;
-  }, [mapFilter, cityIssues, cityEvents, activeLayer, activeSubFilters]);
+  }, [mapFilter, cityIssues, cityEvents, shownNews, activeLayer, activeSubFilters]);
 
   // Clear selection if the selected item falls out of the visible set.
   useEffect(() => {
@@ -281,24 +300,26 @@ export default function MapExplorer() {
     const bounds = new google.maps.LatLngBounds();
 
     visibleItems.forEach((item) => {
+      const position = itemPosition(item);
+      if (!position) return;
       const marker = new google.maps.Marker({
-        position: { lat: item.lat, lng: item.lng },
+        position,
         map,
         title: item.title,
         icon: markerIcon(item, false),
       });
-      bounds.extend({ lat: item.lat, lng: item.lng });
+      bounds.extend(position);
 
       marker.addListener("click", () => {
         trackMapMarkerClick(item.id, item.type);
         setSelected(item);
         setPanelOpen(true);
-        map.panTo({ lat: item.lat, lng: item.lng });
+        map.panTo(position);
       });
       markersRef.current.set(`${item.layer}-${item.id}`, marker);
     });
 
-    if (visibleItems.length > 0) {
+    if (markersRef.current.size > 0) {
       map.fitBounds(bounds, 80);
       google.maps.event.addListenerOnce(map, "idle", () => {
         const z = map.getZoom();
@@ -355,14 +376,36 @@ export default function MapExplorer() {
   const handleSelect = (item: MapItem) => {
     setSelected(item);
     const map = mapInstanceRef.current;
-    if (map) {
-      map.panTo({ lat: item.lat, lng: item.lng });
+    const position = itemPosition(item);
+    if (map && position) {
+      map.panTo(position);
       const z = map.getZoom();
       if (z && z < 11) map.setZoom(13);
     }
   };
 
+  // News offers only the categories that have stories (or are switched on, so they can be cleared).
+  const shownSubFilters = (activeLayer ? LAYER_BY_ID[activeLayer].subFilters : []).filter(
+    (sf) => activeLayer !== "news" || counts[sf.value] || activeSubFilters.has(sf.value),
+  );
+
   const chatHashtag = decodeURIComponent(selectedCity).replace(/^#/, "");
+
+  // What the News panel says above the list, and instead of it.
+  const newsPanelText = {
+    loading: { heading: "Loading…", emptyText: "Loading the news…" },
+    error: {
+      heading: "Not available",
+      emptyText: "The news did not load. Reload the page to try again.",
+    },
+    ready: {
+      heading: `${visibleItems.length} ${visibleItems.length === 1 ? "story" : "stories"}`,
+      emptyText:
+        cityNews.length > 0
+          ? "No news in the categories you picked."
+          : `Nothing you need to know right now in #${chatHashtag}.`,
+    },
+  }[newsStatus];
 
   // Collapsed-rail label/accent: Chat on "All", otherwise the active layer.
   const panelLabel = activeLayer ? LAYER_BY_ID[activeLayer].label : "Chat";
@@ -398,7 +441,7 @@ export default function MapExplorer() {
             mapFilter={mapFilter}
             onMapFilterChange={handleMapFilterChange}
             filterCounts={filterCounts}
-            subFilters={activeLayer ? LAYER_BY_ID[activeLayer].subFilters : []}
+            subFilters={shownSubFilters}
             activeSubFilters={activeSubFilters}
             onToggleSubFilter={handleToggleSubFilter}
             onClearSubFilters={handleClearSubFilters}
@@ -472,7 +515,7 @@ export default function MapExplorer() {
                 <ChatView hashtag={chatHashtag} onClose={() => setPanelOpen(false)} />
               )
             ) : (
-              // "Issues"/"Events" tab → the list+detail panel for that type.
+              // "Issues"/"Events"/"News" tab → the list+detail panel for that type.
               <DetailPanel
                 item={selected}
                 list={visibleItems}
@@ -480,6 +523,7 @@ export default function MapExplorer() {
                 onSelect={handleSelect}
                 onClear={() => setSelected(null)}
                 onClose={() => setPanelOpen(false)}
+                {...(mapFilter === "news" ? newsPanelText : {})}
               />
             )}
           </div>

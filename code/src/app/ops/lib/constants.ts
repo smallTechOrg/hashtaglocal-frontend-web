@@ -100,6 +100,46 @@ export const ADMIN_API = {
   scraper0Sites: (q?: string | null) =>
     `${BASE_URL}/admin/event-sources/scraper0-sites${q ? `?q=${encodeURIComponent(q)}` : ""}`,
 
+  // ---- News: review the stories the filter found, and set up where it looks ----
+
+  /** GET ?status&page&size: { stories, total } */
+  newsStories: (status: string, page: number, size: number) =>
+    `${BASE_URL}/admin/news/stories?status=${status}&page=${page}&size=${size}`,
+
+  /** POST: add a story the search missed; it is approved at once */
+  addNewsStory: `${BASE_URL}/admin/news/stories`,
+
+  /** PUT: edit a story */
+  newsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}`,
+
+  /** POST: put a story in the app */
+  approveNewsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}/approve`,
+
+  /** POST { note }: keep a story out of the app, or take it down */
+  rejectNewsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}/reject`,
+
+  /** POST: search now; answers when done (can take many minutes), 409 when already running */
+  runNews: `${BASE_URL}/admin/news/run`,
+
+  /** GET: channels with their searches and last run */
+  newsChannels: `${BASE_URL}/admin/news/channels`,
+
+  /** PUT { brief, enabled } */
+  newsChannel: (id: number) => `${BASE_URL}/admin/news/channels/${id}`,
+
+  /** POST { query, sites, enabled }: add a search to a channel */
+  newsChannelSearches: (channelId: number) =>
+    `${BASE_URL}/admin/news/channels/${channelId}/searches`,
+
+  /** PUT { query, sites, enabled }, or DELETE */
+  newsSearch: (id: number) => `${BASE_URL}/admin/news/searches/${id}`,
+
+  /** GET: every website and account stories came from */
+  newsSources: `${BASE_URL}/admin/news/sources`,
+
+  /** PUT { name, official, show_in_app } */
+  newsSource: (id: number) => `${BASE_URL}/admin/news/sources/${id}`,
+
   // ---- City bulletin: quizzes (manual entry, one per locality per date) ----
 
   /** List quizzes; optional ?locality_id= & ?date=YYYY-MM-DD filters */

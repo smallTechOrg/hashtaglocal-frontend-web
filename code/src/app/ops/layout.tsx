@@ -18,6 +18,7 @@ import {
   Sparkles,
   KeyRound,
   Award,
+  Rss,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
@@ -111,6 +112,17 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           >
             <Calendar className="w-4 h-4" />
             <span className="hidden sm:inline">Events</span>
+          </Link>
+          <Link
+            href="/ops/news"
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
+              pathname === "/ops/news" || pathname.startsWith("/ops/news/")
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            }`}
+          >
+            <Rss className="w-4 h-4" />
+            <span className="hidden sm:inline">News</span>
           </Link>
           <Link
             href="/ops/quiz-generation"

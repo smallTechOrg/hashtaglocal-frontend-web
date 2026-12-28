@@ -7,6 +7,7 @@ export const API_PATHS = {
   issues: `${API_V1_BASE}/issues`,
   issue: (id: number | string) => `${API_V1_BASE}/issue/${id}`,
   events: `${API_V1_BASE}/events`,
+  news: `${API_V1_BASE}/news`,
   polygons: `${API_ROOT}/localities/polygons`,
   /** Optional lat/lng resolves the user's home hashtag for that location. */
   profile: (lat?: number, lng?: number) => {

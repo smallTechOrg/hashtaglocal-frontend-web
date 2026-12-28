@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { X, ArrowLeft, MapPin, Calendar, Clock, ExternalLink } from "lucide-react";
+import { X, ArrowLeft, MapPin, Calendar, Clock, ExternalLink, Newspaper } from "lucide-react";
 import ImageSlideshow from "../ImageSlideshow";
 import ProgressiveImage from "../ProgressiveImage";
 import { MapItem } from "./types";
@@ -9,8 +9,10 @@ import {
   formatTimeAgo,
   formatEventDate,
   formatEventTime,
+  newsCategory,
   prettyType,
 } from "./layerConfig";
+import { formatDateRange, formatPlainDate } from "../../utils/plainDate";
 
 type Props = {
   item: MapItem | null;
@@ -21,6 +23,10 @@ type Props = {
   onClose: () => void;
   /** Text for the detail's back button, e.g. "issues" or "chat". Defaults to the layer label. */
   backLabel?: string;
+  /** Text above the list; "N nearby" when left out. */
+  heading?: string;
+  /** Text shown when the list is empty. */
+  emptyText?: string;
 };
 
 function ItemThumb({ item }: { item: MapItem }) {
@@ -97,6 +103,92 @@ function ListCard({
   );
 }
 
+/** A news card is text only: there is no photo, and the headline and summary are the story. */
+function NewsCard({
+  item,
+  onSelect,
+}: {
+  item: MapItem;
+  onSelect: (i: MapItem) => void;
+}) {
+  const when = formatDateRange(item.startsOn, item.endsOn);
+  return (
+    <button className="xp-card" onClick={() => onSelect(item)}>
+      <div className="xp-card-body xp-card-body--news">
+        <div className="xp-card-toprow">
+          <span
+            className="xp-chip xp-chip--sm"
+            style={{ background: LAYER_BY_ID.news.color }}
+          >
+            {newsCategory(item.type).label}
+          </span>
+          {when && (
+            <span className="xp-card-time">
+              <Calendar size={11} /> {when}
+            </span>
+          )}
+        </div>
+        <p className="xp-card-title">{item.title}</p>
+        <p className="xp-card-desc">{item.description}</p>
+        {item.locationLabel && (
+          <p className="xp-card-loc">
+            <MapPin size={11} /> {item.locationLabel}
+          </p>
+        )}
+        {item.sources?.[0] && (
+          <p className="xp-card-loc">
+            <Newspaper size={11} /> {item.sources[0].name}
+          </p>
+        )}
+        {item.hashtags?.[0] && (
+          <p className="xp-card-tags">
+            <span className="xp-tag">{item.hashtags[0]}</span>
+          </p>
+        )}
+      </div>
+    </button>
+  );
+}
+
+function NewsDetail({ item }: { item: MapItem }) {
+  const when = formatDateRange(item.startsOn, item.endsOn);
+  const published = formatPlainDate(item.publishedOn);
+  return (
+    <div className="xp-detail-body xp-detail-body--news">
+      <span className="xp-chip" style={{ background: LAYER_BY_ID.news.color }}>
+        {newsCategory(item.type).label}
+      </span>
+      <h3 className="xp-detail-title">{item.title}</h3>
+      {when && (
+        <p className="xp-detail-row">
+          <Calendar size={14} /> {when}
+        </p>
+      )}
+      {item.locationLabel && (
+        <p className="xp-detail-row">
+          <MapPin size={14} /> {item.locationLabel}
+        </p>
+      )}
+      <p className="xp-detail-desc">{item.description}</p>
+      <p className="xp-detail-note">
+        This is our short summary. The original story is at the source
+        {published && `, published ${published}`}.
+      </p>
+      {item.sources?.map((source) => (
+        <a
+          key={source.url}
+          className="xp-cta"
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Read at {source.name} <ExternalLink size={15} />
+        </a>
+      ))}
+    </div>
+  );
+}
+
 function ItemDetail({
   item,
   onClear,
@@ -106,14 +198,26 @@ function ItemDetail({
   onClear: () => void;
   backLabel: string;
 }) {
-  const layer = LAYER_BY_ID[item.layer];
-  const isEvent = item.layer === "events";
   return (
     <div className="xp-detail">
       <button className="xp-back" onClick={onClear}>
         <ArrowLeft size={15} /> Back to {backLabel}
       </button>
 
+      {item.layer === "news" ? (
+        <NewsDetail item={item} />
+      ) : (
+        <IssueOrEventDetail item={item} />
+      )}
+    </div>
+  );
+}
+
+function IssueOrEventDetail({ item }: { item: MapItem }) {
+  const layer = LAYER_BY_ID[item.layer];
+  const isEvent = item.layer === "events";
+  return (
+    <>
       {item.images.length > 0 ? (
         <ImageSlideshow
           images={item.images}
@@ -180,7 +284,7 @@ function ItemDetail({
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -192,6 +296,8 @@ export default function DetailPanel({
   onClear,
   onClose,
   backLabel,
+  heading,
+  emptyText = "Nothing here yet — try another area.",
 }: Props) {
   const detailBackLabel =
     backLabel ?? (item ? LAYER_BY_ID[item.layer].label.toLowerCase() : "list");
@@ -201,7 +307,7 @@ export default function DetailPanel({
         <div>
           <p className="xp-panel-eyebrow">{activeLayerLabel}</p>
           <h2 className="xp-panel-heading">
-            {item ? "Details" : `${list.length} nearby`}
+            {item ? "Details" : (heading ?? `${list.length} nearby`)}
           </h2>
         </div>
         <button
@@ -217,12 +323,13 @@ export default function DetailPanel({
         {item ? (
           <ItemDetail item={item} onClear={onClear} backLabel={detailBackLabel} />
         ) : list.length === 0 ? (
-          <p className="xp-empty">Nothing here yet — try another area.</p>
+          <p className="xp-empty" role="status">{emptyText}</p>
         ) : (
           <div className="xp-card-list">
-            {list.map((it) => (
-              <ListCard key={`${it.layer}-${it.id}`} item={it} onSelect={onSelect} />
-            ))}
+            {list.map((it) => {
+              const Card = it.layer === "news" ? NewsCard : ListCard;
+              return <Card key={`${it.layer}-${it.id}`} item={it} onSelect={onSelect} />;
+            })}
           </div>
         )}
       </div>

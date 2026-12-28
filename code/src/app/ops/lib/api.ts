@@ -69,3 +69,41 @@ async function tryRefreshToken(): Promise<boolean> {
     return false;
   }
 }
+
+/** The server's error text, from any of the shapes the backend uses. */
+export function serverMessage(body: unknown): string | null {
+  const b = body as {
+    message?: unknown;
+    error?: { message?: unknown; errors?: { message?: unknown }[] } | string;
+  } | null;
+  if (!b || typeof b !== "object") return null;
+  if (typeof b.message === "string" && b.message) return b.message;
+  if (typeof b.error === "string" && b.error) return b.error;
+  if (b.error && typeof b.error === "object") {
+    const detail = b.error.errors?.[0]?.message;
+    if (typeof detail === "string" && detail) return detail;
+    if (typeof b.error.message === "string" && b.error.message) return b.error.message;
+  }
+  return null;
+}
+
+/**
+ * adminFetch for JSON: sends `body` as JSON and returns the parsed answer, or throws an Error with
+ * the server's message.
+ */
+export async function adminJson<T>(
+  url: string,
+  { method = "GET", body, signal }: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+): Promise<T> {
+  const res = await adminFetch(url, {
+    method,
+    signal,
+    ...(body !== undefined && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(serverMessage(json) ?? `Request failed (${res.status})`);
+  return json as T;
+}

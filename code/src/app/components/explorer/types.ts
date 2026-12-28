@@ -1,3 +1,4 @@
+import { NewsSource } from "../../models/news";
 import { LayerId } from "./layerConfig";
 
 export interface MapImage {
@@ -5,12 +6,13 @@ export interface MapImage {
   thumbnail?: string;
 }
 
-/** A normalized marker shared by issues and events. */
+/** A normalized item shared by issues, events and news. */
 export interface MapItem {
   layer: LayerId;
   id: string;
-  lat: number;
-  lng: number;
+  /** Missing on news, which has no place on the map. */
+  lat?: number;
+  lng?: number;
   /** Sub-filter category value, e.g. "POTHOLE" or "BEACH_CLEANUP". */
   type?: string;
   title: string;
@@ -26,6 +28,12 @@ export interface MapItem {
   link?: string;
   /** Slug-based detail route, issues only. */
   detailHref?: string;
+
+  // --- news only: plain days (YYYY-MM-DD) and the pages the story comes from ---
+  startsOn?: string | null;
+  endsOn?: string | null;
+  publishedOn?: string | null;
+  sources?: NewsSource[];
 
   // --- chat only ---
   /** Feed post kind (TEXT / LINK / MEDIA / ISSUE_REF / EVENT_REF). */
