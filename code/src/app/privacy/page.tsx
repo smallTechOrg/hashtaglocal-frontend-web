@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p style={{ color: "#555", marginBottom: "2rem" }}>
-        <strong>Effective Date:</strong> 1 April, 2026
+        <strong>Effective Date:</strong> 28 December, 2026
       </p>
 
       <p style={{ marginBottom: "1.5rem" }}>
