@@ -403,7 +403,7 @@ export default function MapExplorer() {
       emptyText:
         cityNews.length > 0
           ? "No news in the categories you picked."
-          : `Nothing you need to know right now in #${chatHashtag}.`,
+          : `No news for #${chatHashtag} right now.`,
     },
   }[newsStatus];
 
