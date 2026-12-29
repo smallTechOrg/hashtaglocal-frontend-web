@@ -8,6 +8,7 @@ import Modal from "../../components/Modal";
 import Toggle from "../../components/Toggle";
 import { adminJson } from "../../lib/api";
 import { ADMIN_API } from "../../lib/constants";
+import { useMounted } from "../../lib/useMounted";
 import {
   NewsChannel,
   NewsSearch,
@@ -31,7 +32,10 @@ const labelClass = "text-xs text-zinc-400 mb-1 block";
 const headClass = "bg-zinc-900 text-zinc-400 text-xs uppercase tracking-wider";
 const iconClass = "h-7 px-2 text-zinc-400 hover:bg-zinc-800";
 
-/** Sends a change, then loads everything again. False when it failed; the error is a toast. */
+/**
+ * Sends a change, then loads everything again. False when it failed; the error is a toast. The body
+ * holds only what changes: the rest of the page may be old, and must not undo what others saved.
+ */
 type Send = (url: string, method: string, body?: unknown) => Promise<boolean>;
 
 export default function NewsSetupPage() {
@@ -106,6 +110,14 @@ export default function NewsSetupPage() {
 
   return (
     <div className="px-4 py-6 max-w-6xl mx-auto space-y-10">
+      {error && (
+        <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-300">
+          This page may be out of date: the last reload failed.
+          <Button onClick={() => load()} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs">
+            Reload
+          </Button>
+        </p>
+      )}
       {channels.map((channel) => (
         <ChannelSection key={channel.id} channel={channel} send={send} />
       ))}
@@ -157,27 +169,22 @@ function ChannelSection({ channel, send }: { channel: NewsChannel; send: Send })
 
   async function save(change: { brief?: string; enabled?: boolean }, message: string) {
     setBusy(true);
-    const body = { brief: channel.brief, enabled: channel.enabled, ...change };
-    if (await send(ADMIN_API.newsChannel(channel.id), "PUT", body)) toast.success(message);
+    if (await send(ADMIN_API.newsChannel(channel.id), "PATCH", change)) toast.success(message);
     setBusy(false);
   }
 
   async function toggleSearch(search: NewsSearch, enabled: boolean) {
     setBusy(true);
-    const body: NewsSearchInput = {
-      query: search.query,
-      sites: search.sites,
-      period: search.period,
-      enabled,
-    };
-    await send(ADMIN_API.newsSearch(search.id), "PUT", body);
+    await send(ADMIN_API.newsSearch(search.id), "PATCH", { enabled });
     setBusy(false);
   }
 
   async function deleteSearch() {
     if (!deleting) return;
     setBusy(true);
-    if (await send(ADMIN_API.newsSearch(deleting.id), "DELETE")) setDeleting(null);
+    if (await send(ADMIN_API.newsSearch(deleting.id), "DELETE")) {
+      setDeleting((current) => (current === deleting ? null : current));
+    }
     setBusy(false);
   }
 
@@ -344,19 +351,20 @@ function SearchForm({
   const [sites, setSites] = useState(search?.sites.join(", ") ?? "");
   const [period, setPeriod] = useState(search?.period ?? "WEEK");
   const [saving, setSaving] = useState(false);
+  const mounted = useMounted();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const body: NewsSearchInput = {
+    const change: Omit<NewsSearchInput, "enabled"> = {
       query: query.trim(),
       sites: sites.split(/[\s,]+/).filter(Boolean),
       period,
-      enabled: search?.enabled ?? true,
     };
     const saved = search
-      ? await send(ADMIN_API.newsSearch(search.id), "PUT", body)
-      : await send(ADMIN_API.newsChannelSearches(channelId), "POST", body);
+      ? await send(ADMIN_API.newsSearch(search.id), "PATCH", change)
+      : await send(ADMIN_API.newsChannelSearches(channelId), "POST", { ...change, enabled: true });
+    if (!mounted.current) return; // closed meanwhile, and maybe another form is open
     if (saved) onClose();
     else setSaving(false);
   }
@@ -403,8 +411,7 @@ function SourceRow({ source, send }: { source: NewsSourceSettings; send: Send })
 
   async function save(change: { official?: boolean; show_in_app?: boolean }) {
     setBusy(true);
-    const { name, official, show_in_app } = source;
-    await send(ADMIN_API.newsSource(source.id), "PUT", { name, official, show_in_app, ...change });
+    await send(ADMIN_API.newsSource(source.id), "PATCH", change);
     setBusy(false);
   }
 

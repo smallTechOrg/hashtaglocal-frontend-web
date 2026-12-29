@@ -6,6 +6,7 @@ import Modal from "../components/Modal";
 import { adminJson } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { NewsStory } from "../lib/newsTypes";
+import { useMounted } from "../lib/useMounted";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
@@ -25,7 +26,8 @@ export default function StoryForm({
 }: {
   story: NewsStory | null;
   onClose: () => void;
-  onSaved: (saved: NewsStory) => void;
+  /** formOpen: this form was not closed before the answer came. */
+  onSaved: (saved: NewsStory, formOpen: boolean) => void;
 }) {
   const [form, setForm] = useState({
     url: "",
@@ -39,6 +41,7 @@ export default function StoryForm({
     show_until: story?.show_until ?? "",
   });
   const [saving, setSaving] = useState(false);
+  const mounted = useMounted();
 
   /** Value and change handler of one field. */
   const field = (name: keyof typeof form) => ({
@@ -52,7 +55,8 @@ export default function StoryForm({
         // A story leaves the app after its last day, unless Ops then picks another day.
         ...(name === "ends_on" && { show_until: value }),
         // Empty: the backend works it out from the new first day.
-        ...(name === "starts_on" && value > prev.show_until && { show_until: "" }),
+        ...(name === "starts_on" &&
+          (!prev.ends_on || value > prev.show_until) && { show_until: "" }),
       }));
     },
   });
@@ -74,7 +78,7 @@ export default function StoryForm({
             ? "Story added. It is in the app now."
             : "Story added, but its source is turned off in the app (see Setup).",
       );
-      onSaved(saved);
+      onSaved(saved, mounted.current);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save the story");
       setSaving(false);

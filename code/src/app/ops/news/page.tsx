@@ -3,7 +3,7 @@
 // News review: nothing the filter finds is public until it is approved here. Dropped pages stay
 // listed, so a story the filter wrongly left out can be brought back.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { adminJson } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { NewsStory, NewsStoryPage } from "../lib/newsTypes";
@@ -30,6 +30,7 @@ export default function NewsPage() {
   const [error, setError] = useState<string | null>(null);
   // Shown on the Pending tab, also while another tab is open.
   const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const latestCount = useRef(0);
   const [reloadKey, setReloadKey] = useState(0);
   // What was decided about stories on this list, by "status-id". Their cards stay in place until the
   // list is loaded again: if they left, the next card would move under the pointer.
@@ -50,7 +51,10 @@ export default function NewsPage() {
         if (controller.signal.aborted) return;
         setLoaded({ ...result, status: view.status, page });
         setDecisions({});
-        if (view.status === "PENDING") setPendingCount(result.total);
+        if (view.status === "PENDING") {
+          latestCount.current++; // a count that is still on its way is older
+          setPendingCount(result.total);
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -73,31 +77,36 @@ export default function NewsPage() {
     setReloadKey((k) => k + 1);
   }
 
-  const decided = Object.keys(decisions).length;
-  const moreWaiting = view.status === "PENDING" && data !== null && (pendingCount ?? 0) > data.total;
+  const decisionOn = (story: NewsStory) => decisions[`${view.status}-${story.id}`] ?? null;
+  const decided = data?.stories.filter(decisionOn).length ?? 0;
+  const moreWaiting =
+    view.status === "PENDING" && data !== null && (pendingCount ?? 0) > data.total - decided;
 
-  function countPending() {
+  const countPending = useCallback(() => {
+    const request = ++latestCount.current;
+    const set = (count: number | null) => {
+      if (request === latestCount.current) setPendingCount(count);
+    };
     adminJson<NewsStoryPage>(ADMIN_API.newsStories("PENDING", 0, 1))
-      .then((result) => setPendingCount(result.total))
-      .catch(() => setPendingCount(null)); // a wrong number is worse than none
-  }
+      .then((result) => set(result.total))
+      .catch(() => set(null)); // a wrong number is worse than none
+  }, []);
 
   function handleDone(story: NewsStory, decision: string) {
     setDecisions((prev) => ({ ...prev, [`${view.status}-${story.id}`]: decision }));
-    countPending();
+    if (view.status === "PENDING") setPendingCount((count) => count && count - 1);
+    countPending(); // rejecting a newer version can bring the older one back
   }
 
-  function handleSaved(saved: NewsStory) {
-    // The form may have been closed, or opened for another story, before the answer came.
-    setEditing((current) => (current === editing ? null : current));
-    if (editing === "new") {
-      show(VIEWS[1]); // an added story is approved at once
-    } else {
-      setLoaded(
-        (prev) =>
-          prev && { ...prev, stories: prev.stories.map((s) => (s.id === saved.id ? saved : s)) },
-      );
-    }
+  /** formOpen: the form that saved was not closed before the answer came. */
+  function handleSaved(saved: NewsStory, formOpen: boolean) {
+    setLoaded(
+      (prev) =>
+        prev && { ...prev, stories: prev.stories.map((s) => (s.id === saved.id ? saved : s)) },
+    );
+    if (!formOpen) return;
+    setEditing(null);
+    if (editing === "new") show(VIEWS[1]); // an added story is approved at once
   }
 
   // The backend answers when the run is done, which can take many minutes.
@@ -214,12 +223,13 @@ export default function NewsPage() {
           )}
         </div>
       ) : (
-        <div className="space-y-3">
+        // No clicks while it loads: another story could take the place of the one under the pointer.
+        <div inert={loading} className={`space-y-3 transition-opacity ${loading ? "opacity-50" : ""}`}>
           {data.stories.map((story) => (
             <StoryCard
               key={story.id}
               story={story}
-              decision={decisions[`${view.status}-${story.id}`] ?? null}
+              decision={decisionOn(story)}
               onEdit={() => setEditing(story)}
               onDone={(decision) => handleDone(story, decision)}
             />
