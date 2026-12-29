@@ -1,4 +1,4 @@
-import { API_PATHS } from "../constants/api";
+import { API_PATHS, BASE_URL } from "../constants/api";
 import { Issue } from "../models/issue";
 import { toIssueSlug } from "../../utils/issueSlug";
 
@@ -78,8 +78,16 @@ export function issueCreatedAt(issue: Issue): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-/** First absolute photo URL of the issue, for og:image. */
+/**
+ * The issue's photo for og:image, or undefined if it has none.
+ *
+ * Not the photo URL from the API: that is a signed link that expires an hour after the build,
+ * so previews lost their picture soon after every deploy. The backend's share image
+ * (/share/issue/{id}/image) redirects to a freshly signed link on each fetch, so it keeps
+ * working. It picks the issue's earliest public photo itself.
+ */
 export function issueImage(issue: Issue): string | undefined {
-  const media = issue.media_urls?.find((m) => m.url?.startsWith("http"));
-  return media?.url;
+  const hasPhoto = issue.media_urls?.some((m) => m.url?.startsWith("http"));
+  if (!hasPhoto || !BASE_URL.startsWith("http")) return undefined;
+  return `${BASE_URL}/share/issue/${issue.id}/image`;
 }

@@ -39,8 +39,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: `${siteUrl}/logo-green.png`,
-        width: 1200,
-        height: 630,
+        // The logo's real size: declaring 1200x630 made apps expect a wide banner that isn't there.
+        width: 202,
+        height: 281,
         alt: "#local - Community Connection Platform",
         type: "image/png",
       },
@@ -48,8 +49,9 @@ export const metadata: Metadata = {
   },
   //Twitter Card tags - controls how Twitter/X displays your content when shared
   twitter: {
-    // summary_large_image shows a large preview card with image on Twitter
-    card: "summary_large_image",
+    // summary: a small square-ish card, which suits the logo. Issue pages, which have a real
+    // photo, set summary_large_image themselves.
+    card: "summary",
     // @username of site account for Twitter attribution
     site: "@hashtaglocal_",
     // @username of content creator for Twitter attribution

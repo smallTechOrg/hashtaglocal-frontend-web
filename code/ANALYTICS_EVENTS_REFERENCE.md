@@ -25,7 +25,6 @@ This is a complete list of all events tracked in the application.
 |-------|----------|--------------|------------|----------------|
 | `issue_view` | issue | "Issue {id}" | `issue_id`, `issue_type` | Issue detail page loaded |
 | `issue_filter` | filter | "{type}: {value}" | `filter_type`, `filter_value` | Issue filter changed |
-| `issue_share` | issue | "Share Issue {id}" | `issue_id`, `share_method` | Copy link clicked |
 | `issue_edit` | issue | "Edit Issue {id}" | `issue_id` | Edit button clicked |
 
 ### 🗺️ Map Events
@@ -150,8 +149,7 @@ Example journey for a user who views an issue:
 8. `issue_view` - Issue 123
 9. `journey_step` - issue_viewed
 10. `scroll_depth` - 100%
-11. `issue_share` - Share Issue 123
-12. `time_on_page` - 45 seconds
+11. `time_on_page` - 45 seconds
 
 ---
 

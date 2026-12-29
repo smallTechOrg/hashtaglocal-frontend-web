@@ -22,12 +22,9 @@ export enum EventAction {
   // Issue actions
   ISSUE_VIEW = 'issue_view',
   ISSUE_FILTER = 'issue_filter',
-  ISSUE_EDIT = 'issue_edit',
-  ISSUE_SHARE = 'issue_share',
   ISSUE_MEDIA_VIEW = 'issue_media_view',
   
   // Dashboard actions
-  MAP_INTERACTION = 'map_interaction',
   MAP_MARKER_CLICK = 'map_marker_click',
   MAP_ZOOM = 'map_zoom',
   MAP_PAN = 'map_pan',
@@ -134,34 +131,6 @@ export function trackIssueFilter(filterType: string, filterValue: string): void 
     event_label: `${filterType}: ${filterValue}`,
     filter_type: filterType,
     filter_value: filterValue,
-  });
-}
-
-export function trackIssueEdit(issueId: string | number): void {
-  trackEvent(EventAction.ISSUE_EDIT, {
-    event_category: EventCategory.ISSUE,
-    event_label: `Edit Issue ${issueId}`,
-    issue_id: issueId,
-  });
-}
-
-export function trackIssueShare(issueId: string | number, method: string = 'copy_link'): void {
-  trackEvent(EventAction.ISSUE_SHARE, {
-    event_category: EventCategory.ISSUE,
-    event_label: `Share Issue ${issueId}`,
-    issue_id: issueId,
-    share_method: method,
-  });
-}
-
-/**
- * Track map interactions
- */
-export function trackMapInteraction(interactionType: string, details?: Record<string, string | number | boolean | undefined>): void {
-  trackEvent(EventAction.MAP_INTERACTION, {
-    event_category: EventCategory.USER_INTERACTION,
-    event_label: interactionType,
-    ...details,
   });
 }
 

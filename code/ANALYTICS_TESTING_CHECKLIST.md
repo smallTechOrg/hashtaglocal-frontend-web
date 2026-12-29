@@ -55,8 +55,6 @@ Use this checklist to verify all analytics are working correctly.
 
 - [ ] Visit issue detail page - should see `issue_view` event
 - [ ] Click "Back to Home" - should see `click` event
-- [ ] Click "Copy Link" - should see `issue_share` event
-- [ ] Verify copied toast appears
 - [ ] Click "Open in Maps" - should see `external_link_click` event
 - [ ] Click issue image - should see `click` event
 - [ ] Click "Edit" (if available) - should see `click` event
@@ -90,8 +88,7 @@ Use this checklist to verify all analytics are working correctly.
   1. Land on home page
   2. Filter issues
   3. View an issue
-  4. Share issue
-  6. Click join button
+  4. Click join button
 - [ ] Check GA for journey_step events
 - [ ] Verify sequence is logical
 

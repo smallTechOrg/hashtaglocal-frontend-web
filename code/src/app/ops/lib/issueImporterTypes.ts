@@ -38,6 +38,16 @@ export interface ImportStarted {
   status: JobStatus;
 }
 
+export type RecordResult = "SUCCESS" | "UPDATED" | "SKIPPED" | "FAILED";
+
+/** What happened to one record of a job. */
+export interface ImportRecordStatus {
+  source_issue_id: string;
+  import_status: RecordResult;
+  /** Why it was skipped or failed, or a note such as "photo not copied". */
+  error_message: string | null;
+}
+
 export interface ImportJob {
   id: number;
   source: string;

@@ -191,10 +191,48 @@ export const ADMIN_API = {
   /** Manually run the daily weather generation (same as the 8 AM cron) */
   generateBulletins: `${BASE_URL}/admin/bulletin/generate`,
 
+  // ---- Karma log ----
+
+  /** Karma transactions, newest first; optional ?user_id= filter, paged */
+  karmaTransactions: (userId?: number | null, page = 0, size = 50) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (userId) params.set("user_id", String(userId));
+    return `${BASE_URL}/admin/karma/transactions?${params.toString()}`;
+  },
+
   // ---- Broadcast ----
 
   /** Send a push notification to every user with an active device token */
   notification: `${BASE_URL}/admin/notification`,
+
+  // ---- Newsletter (Notification → Newsletter) ----
+
+  /** GET: the users' email addresses as CSV, for mail0's list import */
+  newsletterEmails: `${BASE_URL}/admin/newsletter/emails.csv`,
+
+  // ---- In-app banners (Notification → In-app banners) ----
+
+  /** GET every banner (newest first, with state and seen/closed counts). POST: save a new one, turned off */
+  banners: `${BASE_URL}/admin/banners`,
+
+  /** PUT: edit a banner. DELETE: delete a banner that is off */
+  banner: (id: number) => `${BASE_URL}/admin/banners/${id}`,
+
+  /** POST: make this the one active banner (the one active before is turned off) */
+  bannerActivate: (id: number) => `${BASE_URL}/admin/banners/${id}/activate`,
+
+  /** POST: turn a banner off */
+  bannerDeactivate: (id: number) => `${BASE_URL}/admin/banners/${id}/deactivate`,
+
+  /** GET ?min_version&max_version&platform: how many users a banner would reach */
+  bannerReach: (params: { minVersion?: string; maxVersion?: string; platform?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.minVersion) qs.set("min_version", params.minVersion);
+    if (params.maxVersion) qs.set("max_version", params.maxVersion);
+    if (params.platform) qs.set("platform", params.platform);
+    const s = qs.toString();
+    return `${BASE_URL}/admin/banners/reach${s ? `?${s}` : ""}`;
+  },
   // ---- AI prompts (read-only view of the bulletin AI prompt templates) ----
 
   /** Read the AI prompt templates currently in use */
@@ -241,4 +279,6 @@ export const ADMIN_API = {
   importStart: (platform: string) => `${BASE_URL}/admin/issues/import/dumps/${platform}/import`,
   /** Part 3: a job's status and counts */
   importJob: (jobId: number) => `${BASE_URL}/admin/issues/import/${jobId}`,
+  /** Part 3: what happened to each record of a job */
+  importJobStatus: (jobId: number) => `${BASE_URL}/admin/issues/import/${jobId}/status`,
 };

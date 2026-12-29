@@ -11,7 +11,3 @@ export interface Polygon {
   color: string;
   description?: string;
 }
-
-export interface PolygonData {
-  polygons: Polygon[];
-}

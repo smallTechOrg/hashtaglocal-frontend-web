@@ -18,6 +18,7 @@ import {
   Sparkles,
   KeyRound,
   Download,
+  Award,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
@@ -144,6 +145,17 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           >
             <Newspaper className="w-4 h-4" />
             <span className="hidden sm:inline">Bulletins</span>
+          </Link>
+          <Link
+            href="/ops/karma"
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
+              pathname === "/ops/karma"
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            }`}
+          >
+            <Award className="w-4 h-4" />
+            <span className="hidden sm:inline">Karma</span>
           </Link>
           <Link
             href="/ops/notification"
