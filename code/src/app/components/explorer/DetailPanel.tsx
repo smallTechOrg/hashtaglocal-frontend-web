@@ -319,7 +319,8 @@ export default function DetailPanel({
         </button>
       </div>
 
-      <div className="xp-panel-scroll">
+      {/* A new key starts at the top, also when the list was scrolled down. */}
+      <div key={item ? `${item.layer}-${item.id}` : "list"} className="xp-panel-scroll">
         {item ? (
           <ItemDetail item={item} onClear={onClear} backLabel={detailBackLabel} />
         ) : list.length === 0 ? (

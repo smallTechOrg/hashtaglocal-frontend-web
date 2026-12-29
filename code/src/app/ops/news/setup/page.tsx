@@ -2,7 +2,7 @@
 
 // News setup: what each channel looks for, its searches, and which sources may be shown.
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatTimeAgo } from "../../../components/explorer/layerConfig";
 import Modal from "../../components/Modal";
 import Toggle from "../../components/Toggle";
@@ -40,25 +40,32 @@ export default function NewsSetupPage() {
   const [showAllSources, setShowAllSources] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const latestLoad = useRef<AbortController | null>(null);
+
+  // Only the latest load counts: an older answer would undo a newer change on screen.
+  const load = useCallback(async () => {
+    latestLoad.current?.abort();
+    const { signal } = (latestLoad.current = new AbortController());
     setError(null);
     try {
       const [channelList, sourceList] = await Promise.all([
         adminJson<NewsChannel[]>(ADMIN_API.newsChannels, { signal }),
         adminJson<NewsSourceSettings[]>(ADMIN_API.newsSources, { signal }),
       ]);
-      if (signal?.aborted) return;
+      if (signal.aborted) return;
       setChannels(channelList);
       setSources(sourceList);
     } catch (err) {
-      if (!signal?.aborted) setError(err instanceof Error ? err.message : String(err));
+      if (signal.aborted) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
+      toast.error(message);
     }
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
+    load();
+    return () => latestLoad.current?.abort();
   }, [load]);
 
   const send: Send = async (url, method, body) => {
@@ -76,7 +83,8 @@ export default function NewsSetupPage() {
   const usedSources = sources.filter((s) => s.story_count > 0 || s.official || !s.show_in_app);
   const unusedCount = sources.length - usedSources.length;
 
-  if (error) {
+  // Once loaded, the page stays: a brief someone is writing must not be lost with a failed reload.
+  if (error && !channels) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
         <p className="text-zinc-300 font-medium">Couldn&apos;t load the news setup</p>
@@ -293,6 +301,7 @@ function ChannelSection({ channel, send }: { channel: NewsChannel; send: Send })
 
       {editing && (
         <SearchForm
+          key={editing === "new" ? "new" : editing.id}
           channelId={channel.id}
           search={editing === "new" ? null : editing}
           send={send}

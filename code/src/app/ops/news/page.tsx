@@ -31,6 +31,9 @@ export default function NewsPage() {
   // Shown on the Pending tab, also while another tab is open.
   const [pendingCount, setPendingCount] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // What was decided about stories on this list, by "status-id". Their cards stay in place until the
+  // list is loaded again: if they left, the next card would move under the pointer.
+  const [decisions, setDecisions] = useState<Record<string, string>>({});
 
   const [running, setRunning] = useState(false);
   /** null: closed; "new": add; a story: edit. */
@@ -46,6 +49,7 @@ export default function NewsPage() {
       .then((result) => {
         if (controller.signal.aborted) return;
         setLoaded({ ...result, status: view.status, page });
+        setDecisions({});
         if (view.status === "PENDING") setPendingCount(result.total);
       })
       .catch((err) => {
@@ -69,23 +73,23 @@ export default function NewsPage() {
     setReloadKey((k) => k + 1);
   }
 
-  /** Takes a decided story off the list. An older version of it may be waiting again. */
-  function handleDone(story: NewsStory) {
-    setLoaded((prev) =>
-      prev?.stories.some((s) => s.id === story.id)
-        ? { ...prev, stories: prev.stories.filter((s) => s.id !== story.id), total: prev.total - 1 }
-        : prev,
-    );
-    if (view.status === "PENDING") {
-      setReloadKey((k) => k + 1);
-    } else {
-      adminJson<NewsStoryPage>(ADMIN_API.newsStories("PENDING", 0, 1))
-        .then((result) => setPendingCount(result.total))
-        .catch(() => setPendingCount(null)); // a wrong number is worse than none
-    }
+  const decided = Object.keys(decisions).length;
+  const moreWaiting = view.status === "PENDING" && data !== null && (pendingCount ?? 0) > data.total;
+
+  function countPending() {
+    adminJson<NewsStoryPage>(ADMIN_API.newsStories("PENDING", 0, 1))
+      .then((result) => setPendingCount(result.total))
+      .catch(() => setPendingCount(null)); // a wrong number is worse than none
+  }
+
+  function handleDone(story: NewsStory, decision: string) {
+    setDecisions((prev) => ({ ...prev, [`${view.status}-${story.id}`]: decision }));
+    countPending();
   }
 
   function handleSaved(saved: NewsStory) {
+    // The form may have been closed, or opened for another story, before the answer came.
+    setEditing((current) => (current === editing ? null : current));
     if (editing === "new") {
       show(VIEWS[1]); // an added story is approved at once
     } else {
@@ -94,7 +98,6 @@ export default function NewsPage() {
           prev && { ...prev, stories: prev.stories.map((s) => (s.id === saved.id ? saved : s)) },
       );
     }
-    setEditing(null);
   }
 
   // The backend answers when the run is done, which can take many minutes.
@@ -103,7 +106,7 @@ export default function NewsPage() {
     try {
       await adminJson(ADMIN_API.runNews, { method: "POST" });
       toast.success("Search finished. New stories are in Pending.");
-      show(VIEWS[0]);
+      countPending(); // the list stays as it is: someone may be working in it
     } catch (err) {
       toast.error(
         // fetch itself failed: the connection broke, not the run.
@@ -176,6 +179,7 @@ export default function NewsPage() {
 
       {editing && (
         <StoryForm
+          key={editing === "new" ? "new" : editing.id}
           story={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={handleSaved}
@@ -197,10 +201,10 @@ export default function NewsPage() {
         </div>
       ) : data.stories.length === 0 ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-          {data.total > 0 ? (
-            // Every story of this page is decided; the next ones moved up to the first page.
+          {data.total > 0 || moreWaiting ? (
+            // This page is past the end by now, or a run found new stories.
             <Button onClick={() => show(view)} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white">
-              Show the next stories ({data.total})
+              Show the next stories ({moreWaiting ? pendingCount : data.total})
             </Button>
           ) : (
             <>
@@ -215,20 +219,27 @@ export default function NewsPage() {
             <StoryCard
               key={story.id}
               story={story}
+              decision={decisions[`${view.status}-${story.id}`] ?? null}
               onEdit={() => setEditing(story)}
-              onDone={() => handleDone(story)}
+              onDone={(decision) => handleDone(story, decision)}
             />
           ))}
+          {(decided > 0 || moreWaiting) && (
+            <Button onClick={() => show(view, page)} size="sm" className="bg-zinc-700 hover:bg-zinc-600 text-white">
+              <RefreshCw /> {moreWaiting ? "Show the new stories" : "Clear the decided stories"}
+            </Button>
+          )}
         </div>
       )}
 
+      {/* After decisions, "next" loads this page again: the stories that follow have moved up to it. */}
       {lastPage > 0 && (
         <div className="flex items-center justify-end gap-2 mt-4 text-xs text-zinc-400">
           <Button variant="ghost" size="sm" aria-label="Previous page" disabled={page === 0} onClick={() => show(view, page - 1)}>
             <ChevronLeft />
           </Button>
           <span>Page {page + 1} of {lastPage + 1}</span>
-          <Button variant="ghost" size="sm" aria-label="Next page" disabled={page >= lastPage} onClick={() => show(view, page + 1)}>
+          <Button variant="ghost" size="sm" aria-label="Next page" disabled={page >= lastPage} onClick={() => show(view, decided > 0 ? page : page + 1)}>
             <ChevronRight />
           </Button>
         </div>

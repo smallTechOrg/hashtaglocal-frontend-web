@@ -51,6 +51,8 @@ export default function StoryForm({
         [name]: value,
         // A story leaves the app after its last day, unless Ops then picks another day.
         ...(name === "ends_on" && { show_until: value }),
+        // Empty: the backend works it out from the new first day.
+        ...(name === "starts_on" && value > prev.show_until && { show_until: "" }),
       }));
     },
   });
@@ -65,7 +67,13 @@ export default function StoryForm({
       const saved = story
         ? await adminJson<NewsStory>(ADMIN_API.newsStory(story.id), { method: "PUT", body })
         : await adminJson<NewsStory>(ADMIN_API.addNewsStory, { method: "POST", body });
-      toast.success(story ? "Story saved" : "Story added. It is in the app now.");
+      toast.success(
+        story
+          ? "Story saved"
+          : saved.source.show_in_app
+            ? "Story added. It is in the app now."
+            : "Story added, but its source is turned off in the app (see Setup).",
+      );
       onSaved(saved);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save the story");
@@ -121,7 +129,7 @@ export default function StoryForm({
           </div>
           <div>
             <label htmlFor="news-show_until" className={labelClass}>In the app until</label>
-            <input {...field("show_until")} type="date" className={dateClass} />
+            <input {...field("show_until")} type="date" min={form.starts_on} className={dateClass} />
           </div>
         </div>
         <p className="text-xs text-zinc-500">

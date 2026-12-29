@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { newsCategory } from "../../components/explorer/layerConfig";
 import { isWebLink } from "../../utils/links";
 import { formatDateRange, formatPlainDate, todayIso } from "../../utils/plainDate";
@@ -40,17 +40,27 @@ function SourceLink({ url, children }: { url: string; children: React.ReactNode 
 /** One story with what the reviewer needs to decide, and the decision buttons. */
 export default function StoryCard({
   story,
+  decision,
   onEdit,
   onDone,
 }: {
   story: NewsStory;
+  /** What was just decided, such as "Approved"; it then has no buttons any more. */
+  decision: string | null;
   onEdit: () => void;
-  /** The story was approved or rejected, so it leaves this list. */
-  onDone: () => void;
+  onDone: (decision: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
+  const decisionRef = useRef<HTMLParagraphElement>(null);
+
+  // The button that had the focus is gone; go on from here, not from the top of the page.
+  useEffect(() => {
+    if (decision && document.activeElement === document.body) {
+      decisionRef.current?.focus({ preventScroll: true });
+    }
+  }, [decision]);
 
   const approved = story.status === "APPROVED";
   const pending = story.status === "PENDING";
@@ -66,36 +76,45 @@ export default function StoryCard({
   ].filter(Boolean);
   /** Why approving it is not enough to show it. */
   const hidden = !story.source.show_in_app
-    ? "Its source is turned off in the app (see Setup)."
+    ? story.other_sources.length > 0
+      ? "Its main source is turned off in the app (see Setup). It only shows if another source is on."
+      : "Its source is turned off in the app (see Setup)."
     : story.show_until < todayIso()
       ? "Its last day in the app has passed."
       : null;
 
-  async function decide(url: string, message: string, body?: { note: string | null }) {
+  async function decide(url: string, done: string, message: string, body?: { note: string | null }) {
     setBusy(true);
     try {
       await adminJson(url, { method: "POST", body });
       toast.success(message);
-      onDone();
+      setRejecting(false);
+      onDone(done);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "That did not work");
+    } finally {
       setBusy(false);
     }
   }
 
   const approve = () =>
-    decide(ADMIN_API.approveNewsStory(story.id), `Approved. ${hidden ?? "It is in the app now."}`);
+    decide(
+      ADMIN_API.approveNewsStory(story.id),
+      "Approved",
+      `Approved. ${hidden ?? "It is in the app now."}`,
+    );
   const reject = (e: React.FormEvent) => {
     e.preventDefault();
-    decide(ADMIN_API.rejectNewsStory(story.id), approved ? "Taken down" : "Rejected", {
-      note: note.trim() || null,
-    });
+    const done = approved ? "Taken down" : "Rejected";
+    decide(ADMIN_API.rejectNewsStory(story.id), done, done, { note: note.trim() || null });
   };
 
   return (
     <article
       aria-label={story.headline || story.source_title || "No headline"}
-      className="grid gap-5 lg:grid-cols-[3fr_2fr] rounded-lg border border-zinc-800 bg-zinc-900/50 p-4"
+      className={`grid gap-5 lg:grid-cols-[3fr_2fr] rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 transition-opacity ${
+        decision ? "opacity-50" : ""
+      }`}
     >
       <div className="min-w-0 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
@@ -140,7 +159,11 @@ export default function StoryCard({
         )}
         {hidden && <p className="text-xs text-amber-400">{hidden}</p>}
 
-        {rejecting ? (
+        {decision ? (
+          <p ref={decisionRef} tabIndex={-1} className="flex h-8 items-center gap-1.5 text-sm text-zinc-200 outline-none">
+            {decision === "Approved" ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />} {decision}
+          </p>
+        ) : rejecting ? (
           <form onSubmit={reject} className="flex flex-wrap items-center gap-2">
             <Input
               autoFocus

@@ -344,6 +344,7 @@ export default function MapExplorer() {
 
   const handleMapFilterChange = (id: MapFilterId) => {
     setMapFilter(id);
+    if (id === "news") setPanelOpen(true); // news is only in the panel, not on the map
   };
 
   // User picked a city from the dropdown — apply it and remember it across pages/sessions.
