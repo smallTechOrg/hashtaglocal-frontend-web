@@ -115,7 +115,7 @@ export default function StoryForm({
           </div>
           <div>
             <label htmlFor="news-hashtag" className={labelClass}>Hashtag *</label>
-            <Input {...field("hashtag")} required maxLength={100} placeholder="#bengaluru" className={inputClass} />
+            <Input {...field("hashtag")} required maxLength={100} placeholder="#hashtag" className={inputClass} />
           </div>
         </div>
         <div>

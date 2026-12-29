@@ -66,7 +66,7 @@ export default function StoryCard({
   const pending = story.status === "PENDING";
   const verdict = story.verdict && VERDICTS[story.verdict];
   // A story that was public may have been right, so the filter does not learn from taking it down.
-  const whyLabel = approved ? "Why? (optional)" : "Why? This teaches the filter (optional)";
+  const whyLabel = approved ? "Why? (optional)" : "Why? The filter learns only from a reason (optional)";
   const when = formatDateRange(story.starts_on, story.ends_on);
   /** The filter left something out that the public must see, so it is written before approving. */
   const missing = [

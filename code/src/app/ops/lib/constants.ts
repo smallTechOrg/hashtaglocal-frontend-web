@@ -118,26 +118,34 @@ export const ADMIN_API = {
   /** POST { note }: keep a story out of the app, or take it down */
   rejectNewsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}/reject`,
 
+  /** GET: { brief, searches, localities }; the brief and searches are for every locality */
+  newsSetup: `${BASE_URL}/admin/news/setup`,
+
+  /** PUT { brief } */
+  newsBrief: `${BASE_URL}/admin/news/brief`,
+
+  /** POST { locality_id }: collect news for one more locality */
+  newsLocalities: `${BASE_URL}/admin/news/localities`,
+
+  /** GET: the localities that can still be added */
+  newsLocalitiesAvailable: `${BASE_URL}/admin/news/localities/available`,
+
+  /** PATCH { enabled } */
+  newsLocality: (id: number) => `${BASE_URL}/admin/news/localities/${id}`,
+
   /** POST: search now; answers when done (can take many minutes), 409 when already running */
-  runNews: `${BASE_URL}/admin/news/run`,
+  runNews: (localityId: number) => `${BASE_URL}/admin/news/localities/${localityId}/run`,
 
-  /** GET: channels with their searches and last run */
-  newsChannels: `${BASE_URL}/admin/news/channels`,
+  /** POST { category, query, sites, period, enabled } */
+  newsSearches: `${BASE_URL}/admin/news/searches`,
 
-  /** PUT { brief, enabled } */
-  newsChannel: (id: number) => `${BASE_URL}/admin/news/channels/${id}`,
-
-  /** POST { query, sites, enabled }: add a search to a channel */
-  newsChannelSearches: (channelId: number) =>
-    `${BASE_URL}/admin/news/channels/${channelId}/searches`,
-
-  /** PUT { query, sites, enabled }, or DELETE */
+  /** PATCH with the fields that change, or DELETE */
   newsSearch: (id: number) => `${BASE_URL}/admin/news/searches/${id}`,
 
   /** GET: every website and account stories came from */
   newsSources: `${BASE_URL}/admin/news/sources`,
 
-  /** PUT { name, official, show_in_app } */
+  /** PATCH with the fields that change: name, official, show_in_app */
   newsSource: (id: number) => `${BASE_URL}/admin/news/sources/${id}`,
 
   // ---- City bulletin: quizzes (manual entry, one per locality per date) ----

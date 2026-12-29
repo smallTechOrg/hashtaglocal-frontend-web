@@ -39,8 +39,11 @@ export interface NewsStoryPage {
   total: number;
 }
 
-/** Body to add a search to a channel or change one. */
+/** Body to add a search or change one. It runs for every locality. */
 export interface NewsSearchInput {
+  /** OTHER for one that looks for several. */
+  category: string;
+  /** With "{locality}" in place of the name. */
   query: string;
   /** Only these sites; empty means the whole web. */
   sites: string[];
@@ -56,16 +59,26 @@ export interface NewsSearch extends NewsSearchInput {
   last_error: string | null;
 }
 
-export interface NewsChannel {
+/** A country, a region, a city or an area inside one that we collect news for. */
+export interface NewsLocality {
   id: number;
   hashtag: string;
-  brief: string;
+  name: string;
   enabled: boolean;
   last_run_at: string | null;
   last_status: "ok" | "partial" | "error" | null;
   last_note: string | null;
   last_new_count: number | null;
+}
+
+/** A locality of the app that has no news yet. */
+export type NewsLocalityOption = Pick<NewsLocality, "id" | "hashtag" | "name">;
+
+export interface NewsSetup {
+  /** What belongs in the news of every locality. */
+  brief: string;
   searches: NewsSearch[];
+  localities: NewsLocality[];
 }
 
 /** A website ("thehindu.com") or a social media account ("x.com/blrcitytraffic"). */

@@ -10,7 +10,7 @@ import { NewsStory, NewsStoryPage } from "../lib/newsTypes";
 import StoryCard from "./StoryCard";
 import StoryForm from "./StoryForm";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Loader2, PartyPopper, Play, Plus, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, PartyPopper, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 const PAGE_SIZE = 50;
@@ -36,7 +36,6 @@ export default function NewsPage() {
   // list is loaded again: if they left, the next card would move under the pointer.
   const [decisions, setDecisions] = useState<Record<string, string>>({});
 
-  const [running, setRunning] = useState(false);
   /** null: closed; "new": add; a story: edit. */
   const [editing, setEditing] = useState<NewsStory | "new" | null>(null);
 
@@ -109,25 +108,6 @@ export default function NewsPage() {
     if (editing === "new") show(VIEWS[1]); // an added story is approved at once
   }
 
-  // The backend answers when the run is done, which can take many minutes.
-  async function handleRun() {
-    setRunning(true);
-    try {
-      await adminJson(ADMIN_API.runNews, { method: "POST" });
-      toast.success("Search finished. New stories are in Pending.");
-      countPending(); // the list stays as it is: someone may be working in it
-    } catch (err) {
-      toast.error(
-        // fetch itself failed: the connection broke, not the run.
-        err instanceof TypeError
-          ? "Lost the connection. The search may still be running; reload in a few minutes."
-          : err instanceof Error ? err.message : "The search did not run",
-      );
-    } finally {
-      setRunning(false);
-    }
-  }
-
   const lastPage = Math.max(0, Math.ceil((data?.total ?? 0) / PAGE_SIZE) - 1);
 
   return (
@@ -152,16 +132,6 @@ export default function NewsPage() {
         </div>
 
         <Button
-          onClick={handleRun}
-          disabled={running}
-          size="sm"
-          title="Search for news now, instead of waiting for the daily run"
-          className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs"
-        >
-          {running ? <Loader2 className="animate-spin" /> : <Play />}
-          {running ? "Running…" : "Run now"}
-        </Button>
-        <Button
           onClick={() => setEditing("new")}
           size="sm"
           className="bg-zinc-700 hover:bg-zinc-600 text-white text-xs"
@@ -179,12 +149,6 @@ export default function NewsPage() {
           <RefreshCw className={loading ? "animate-spin" : ""} />
         </Button>
       </div>
-
-      {running && (
-        <p role="status" className="mb-4 text-sm leading-snug text-zinc-400">
-          Searching and reading new pages. This can take many minutes. Keep this page open.
-        </p>
-      )}
 
       {editing && (
         <StoryForm
