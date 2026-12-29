@@ -222,7 +222,7 @@ export default function MapControls({
         )}
       </div>
 
-      {/* Map filter segmented toggle: All / Issues / Events, with inline counts */}
+      {/* Map filter segmented toggle: All / Issues / Events / News, with inline counts */}
       <div className="xp-segment">
         {MAP_FILTERS.map((f) => {
           const color = filterColor(f.id);
@@ -242,8 +242,8 @@ export default function MapControls({
         })}
       </div>
 
-      {/* Sub-filter dropdown — only for a single type (Issues/Events), hidden on All */}
-      {mapFilter !== "all" && (
+      {/* Sub-filter dropdown — only for a single type, hidden on All and when there is nothing to pick */}
+      {subFilters.length > 0 && (
       <div className="xp-control" ref={filterRef}>
         <button
           className={`xp-pill ${activeCount > 0 ? "is-active" : ""}`}

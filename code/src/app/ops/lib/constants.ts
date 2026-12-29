@@ -100,6 +100,54 @@ export const ADMIN_API = {
   scraper0Sites: (q?: string | null) =>
     `${BASE_URL}/admin/event-sources/scraper0-sites${q ? `?q=${encodeURIComponent(q)}` : ""}`,
 
+  // ---- News: review the stories the filter found, and set up where it looks ----
+
+  /** GET ?status&page&size: { stories, total } */
+  newsStories: (status: string, page: number, size: number) =>
+    `${BASE_URL}/admin/news/stories?status=${status}&page=${page}&size=${size}`,
+
+  /** POST: add a story the search missed; it is approved at once */
+  addNewsStory: `${BASE_URL}/admin/news/stories`,
+
+  /** PUT: edit a story */
+  newsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}`,
+
+  /** POST: put a story in the app */
+  approveNewsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}/approve`,
+
+  /** POST { note }: keep a story out of the app, or take it down */
+  rejectNewsStory: (id: number) => `${BASE_URL}/admin/news/stories/${id}/reject`,
+
+  /** GET: { brief, searches, localities }; the brief and searches are for every locality */
+  newsSetup: `${BASE_URL}/admin/news/setup`,
+
+  /** PUT { brief } */
+  newsBrief: `${BASE_URL}/admin/news/brief`,
+
+  /** POST { locality_id }: collect news for one more locality */
+  newsLocalities: `${BASE_URL}/admin/news/localities`,
+
+  /** GET: the localities that can still be added */
+  newsLocalitiesAvailable: `${BASE_URL}/admin/news/localities/available`,
+
+  /** PATCH { enabled } */
+  newsLocality: (id: number) => `${BASE_URL}/admin/news/localities/${id}`,
+
+  /** POST: search now; answers when done (can take many minutes), 409 when already running */
+  runNews: (localityId: number) => `${BASE_URL}/admin/news/localities/${localityId}/run`,
+
+  /** POST { category, query, sites, period, enabled } */
+  newsSearches: `${BASE_URL}/admin/news/searches`,
+
+  /** PATCH with the fields that change, or DELETE */
+  newsSearch: (id: number) => `${BASE_URL}/admin/news/searches/${id}`,
+
+  /** GET: every website and account stories came from */
+  newsSources: `${BASE_URL}/admin/news/sources`,
+
+  /** PATCH with the fields that change: name, official, show_in_app */
+  newsSource: (id: number) => `${BASE_URL}/admin/news/sources/${id}`,
+
   // ---- City bulletin: quizzes (manual entry, one per locality per date) ----
 
   /** List quizzes; optional ?locality_id= & ?date=YYYY-MM-DD filters */

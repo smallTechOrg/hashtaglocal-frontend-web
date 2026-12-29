@@ -2,11 +2,13 @@
 import { useEffect, useState } from "react";
 import { Issue } from "../../models/issue";
 import { ApiEvent, EventsResponse } from "../../models/event";
+import { ApiNews, NewsResponse } from "../../models/news";
 import { API_PATHS } from "../../constants/api";
 import { trackError } from "../../utils/analytics";
+import { isWebLink } from "../../utils/links";
 import { toIssueSlug } from "../../../utils/issueSlug";
 import { MapItem } from "./types";
-import { isUpcoming, prettyType } from "./layerConfig";
+import { isUpcoming, newsCategory, prettyType } from "./layerConfig";
 
 interface IssuesResponse {
   data?: { issues?: Issue[] };
@@ -70,16 +72,40 @@ function eventToItem(ev: ApiEvent): MapItem | null {
   };
 }
 
+function newsToItem(story: ApiNews): MapItem {
+  return {
+    layer: "news",
+    id: story.id.toString(),
+    type: newsCategory(story.category).value,
+    title: story.headline,
+    description: story.summary,
+    images: [],
+    locationLabel: story.place || "",
+    hashtags: story.hashtags,
+    startsOn: story.starts_on,
+    endsOn: story.ends_on,
+    publishedOn: story.published_on,
+    sources: (story.sources || []).filter((s) => isWebLink(s.url)),
+  };
+}
+
+export type NewsStatus = "loading" | "ready" | "error";
+
 interface MapData {
   issues: MapItem[];
   events: MapItem[];
+  news: MapItem[];
+  /** Issues and events; the map waits for these two only. */
   loading: boolean;
+  newsStatus: NewsStatus;
 }
 
 export function useMapData(): MapData {
   const [issues, setIssues] = useState<MapItem[]>([]);
   const [events, setEvents] = useState<MapItem[]>([]);
+  const [news, setNews] = useState<MapItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [newsStatus, setNewsStatus] = useState<NewsStatus>("loading");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,5 +167,22 @@ export function useMapData(): MapData {
     return () => controller.abort();
   }, []);
 
-  return { issues, events, loading };
+  // On its own, so slow or failing news never holds back the map.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(API_PATHS.news, { signal: controller.signal, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((p: NewsResponse) => {
+        setNews((p.data?.news || []).map(newsToItem));
+        setNewsStatus("ready");
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        trackError("api_load_error", String(err), "explorer_news");
+        setNewsStatus("error");
+      });
+    return () => controller.abort();
+  }, []);
+
+  return { issues, events, news, loading, newsStatus };
 }

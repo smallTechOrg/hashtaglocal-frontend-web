@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { isAuthenticated, clearTokens } from "./lib/auth";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Shield,
   List,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   KeyRound,
   Award,
+  Rss,
 } from "lucide-react";
 import { Toaster } from "sonner";
 import IssuesTabs, { ISSUES_PATHS } from "./components/IssuesTabs";
@@ -62,7 +64,8 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="ops-portal min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      <Toaster richColors position="top-center" />
+      {/* Outside the page: an open dialog blocks the page, but its messages must still be read out. */}
+      {createPortal(<Toaster richColors position="top-center" />, document.body)}
       {/* Nav bar */}
       <nav className="bg-zinc-900 border-b border-zinc-800 px-4 py-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4 shrink-0">
@@ -111,6 +114,17 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
           >
             <Calendar className="w-4 h-4" />
             <span className="hidden sm:inline">Events</span>
+          </Link>
+          <Link
+            href="/ops/news"
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md transition ${
+              pathname === "/ops/news" || pathname.startsWith("/ops/news/")
+                ? "bg-zinc-800 text-white"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            }`}
+          >
+            <Rss className="w-4 h-4" />
+            <span className="hidden sm:inline">News</span>
           </Link>
           <Link
             href="/ops/quiz-generation"

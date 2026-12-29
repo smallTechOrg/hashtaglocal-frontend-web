@@ -5,7 +5,7 @@
 // (its read action learned and locked); this page only picks from what scraper0 already serves.
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { adminFetch } from "../../lib/api";
+import { adminFetch, serverMessage } from "../../lib/api";
 import { ADMIN_API, SCRAPER0_DASHBOARD_URL } from "../../lib/constants";
 import {
   DEFAULT_ACTION,
@@ -17,6 +17,7 @@ import {
   Scraper0Site,
   lockedReadActions,
 } from "../../lib/eventSourceTypes";
+import Toggle from "../../components/Toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,23 +49,6 @@ class ApiError extends Error {
   ) {
     super(message);
   }
-}
-
-/** The server's error text, from any of the shapes the backend uses. */
-function serverMessage(body: unknown): string | null {
-  const b = body as {
-    message?: unknown;
-    error?: { message?: unknown; errors?: { message?: unknown }[] } | string;
-  } | null;
-  if (!b || typeof b !== "object") return null;
-  if (typeof b.message === "string" && b.message) return b.message;
-  if (typeof b.error === "string" && b.error) return b.error;
-  if (b.error && typeof b.error === "object") {
-    const detail = b.error.errors?.[0]?.message;
-    if (typeof detail === "string" && detail) return detail;
-    if (typeof b.error.message === "string" && b.error.message) return b.error.message;
-  }
-  return null;
 }
 
 /**
@@ -150,43 +134,6 @@ function toInput(s: EventSource): EventSourceInput {
     freshness_hours: s.freshness_hours,
     enabled: s.enabled,
   };
-}
-
-/** A small on/off switch (no shadcn Switch in this repo yet). */
-function Toggle({
-  checked,
-  onChange,
-  disabled,
-  label,
-  id,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  disabled?: boolean;
-  label: string;
-  id?: string;
-}) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition disabled:opacity-40 ${
-        checked ? "bg-emerald-600" : "bg-zinc-700"
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-          checked ? "translate-x-4" : "translate-x-0.5"
-        }`}
-      />
-    </button>
-  );
 }
 
 function Scraper0Link({ children }: { children: React.ReactNode }) {

@@ -78,6 +78,7 @@
 
 /* ---------- On-map controls ---------- */
 .xp-controls-wrap {
+  container-type: inline-size;
   position: absolute;
   top: 18px;
   left: 18px;
@@ -264,6 +265,35 @@
 .xp-segment-btn.is-active .xp-segment-count {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+}
+
+/* Tabs and filter in one row with the city would run under the sign-in button. */
+@container (max-width: 1100px) {
+  .xp-control:first-child {
+    flex-basis: 100%;
+  }
+}
+
+/* Four tabs do not fit a phone, or a small map beside a wide panel, at full size. */
+@container (max-width: 540px) {
+  .xp-segment {
+    display: flex;
+    width: 100%;
+  }
+  .xp-segment-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .xp-segment-dot {
+    display: none;
+  }
+  .xp-segment-count {
+    padding: 1px 5px;
+    font-size: 10px;
+  }
 }
 
 /* ---------- Dropdown menus ---------- */
@@ -750,6 +780,19 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* News cards have no photo, so the words get more room. */
+.xp-card-body--news .xp-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  -webkit-line-clamp: 3;
+}
+.xp-card-body--news .xp-card-desc {
+  -webkit-line-clamp: 5;
+}
+.xp-card-body--news .xp-card-loc {
+  white-space: normal;
+  line-height: 1.35;
+}
 .xp-card-loc {
   display: flex;
   align-items: center;
@@ -842,11 +885,24 @@
   font-size: 13.5px;
   color: var(--xp-text-soft);
 }
+.xp-detail-row svg {
+  flex-shrink: 0;
+}
+.xp-detail-body--news .xp-detail-row {
+  line-height: 1.35;
+}
 .xp-detail-desc {
   margin: 4px 0 0;
   font-size: 14px;
   line-height: 1.55;
   color: var(--xp-text);
+}
+
+.xp-detail-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--xp-text-soft);
 }
 
 .xp-cta {
@@ -997,9 +1053,6 @@
 }
 
 @media (max-width: 420px) {
-  .xp-segment-btn {
-    padding: 0 10px;
-  }
   .xp-pill {
     padding: 0 11px;
   }

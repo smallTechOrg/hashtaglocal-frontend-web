@@ -1,14 +1,16 @@
 import { IssueType } from "../../models/issue";
 import { EventType } from "../../models/event";
+import { NewsCategory } from "../../models/news";
 
 /**
  * Map filter — which markers are plotted. This is independent of the left panel, which shows Chat
- * by default and swaps to an item's detail on marker click. "all" plots issues + events together.
+ * by default and swaps to an item's detail on marker click. "all" plots issues + events together;
+ * news has no coordinates, so it is only listed.
  */
-export type MapFilterId = "all" | "issues" | "events";
+export type MapFilterId = "all" | LayerId;
 
 /** A concrete dataset layer (no "all", no "chat" — chat is a panel mode, not a map layer). */
-export type LayerId = "issues" | "events";
+export type LayerId = "issues" | "events" | "news";
 
 export interface SubFilter {
   value: string;
@@ -53,6 +55,19 @@ export const EVENT_SUBFILTERS: SubFilter[] = [
   { value: EventType.OTHER, label: "Other", icon: "📌" },
 ];
 
+export const NEWS_SUBFILTERS: SubFilter[] = [
+  { value: NewsCategory.TRAFFIC, label: "Traffic", icon: "🚧" },
+  { value: NewsCategory.TRANSPORT, label: "Transport", icon: "🚇" },
+  { value: NewsCategory.POWER, label: "Power", icon: "💡" },
+  { value: NewsCategory.WATER, label: "Water", icon: "🚰" },
+  { value: NewsCategory.WORKS, label: "Works", icon: "🏗️" },
+  { value: NewsCategory.SERVICE, label: "Services", icon: "📝" },
+  { value: NewsCategory.FESTIVAL, label: "Festivals", icon: "🎉" },
+  { value: NewsCategory.WEATHER, label: "Weather", icon: "🌧️" },
+  { value: NewsCategory.SAFETY, label: "Safety", icon: "🛡️" },
+  { value: NewsCategory.OTHER, label: "Other", icon: "📌" },
+];
+
 export const LAYERS: LayerDef[] = [
   {
     id: "issues",
@@ -68,22 +83,36 @@ export const LAYERS: LayerDef[] = [
     color: "#6366F1",
     subFilters: EVENT_SUBFILTERS,
   },
+  {
+    id: "news",
+    label: "News",
+    icon: "📰",
+    color: "#c2410c",
+    subFilters: NEWS_SUBFILTERS,
+  },
 ];
 
 export const LAYER_BY_ID: Record<LayerId, LayerDef> = {
   issues: LAYERS[0],
   events: LAYERS[1],
+  news: LAYERS[2],
 };
 
 /** Color used for the "All" map filter (mixed issues + events). */
 export const ALL_FILTER_COLOR = "#0ea5e9";
 
-/** The three map-filter segments shown on top: All / Issues / Events. */
+/** The map-filter segments shown on top: All / Issues / Events / News. */
 export const MAP_FILTERS: { id: MapFilterId; label: string }[] = [
   { id: "all", label: "All" },
   { id: "issues", label: "Issues" },
   { id: "events", label: "Events" },
+  { id: "news", label: "News" },
 ];
+
+/** The news category with this value; "Other" for one we do not know. */
+export const newsCategory = (value?: string): SubFilter =>
+  NEWS_SUBFILTERS.find((c) => c.value === value) ??
+  NEWS_SUBFILTERS[NEWS_SUBFILTERS.length - 1];
 
 export const normalizeType = (type?: string) =>
   type ? type.toUpperCase() : "OTHER";
