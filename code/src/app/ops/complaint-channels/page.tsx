@@ -50,7 +50,7 @@ const PLATFORMS: { value: Platform; label: string; placeholder: string; hint: st
     value: "WHATSAPP",
     label: "WhatsApp",
     placeholder: "e.g. 96899 00002",
-    hint: "10 digits, or the country code and the number. Spaces and + are fine.",
+    hint: "An Indian mobile number: 10 digits starting with 6, 7, 8 or 9, with or without +91. Spaces and dashes are fine.",
   },
   {
     value: "TWITTER",
@@ -100,6 +100,21 @@ async function errorMessage(res: Response): Promise<string> {
 /** A failed request that never got an answer (offline, session expired). */
 function thrownMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * The number as the backend will save it (919689900002), or null when it isn't an Indian mobile
+ * number. Same rule as the backend: drops 00 or a domestic 0 in front and a 0 after +91, adds 91
+ * to 10 digits, then needs 91 and 10 digits starting with 6 to 9. That refuses toll-free 1800
+ * numbers (wa.me would open them as US numbers), other countries and landlines.
+ */
+function whatsAppNumber(raw: string): string | null {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 13 && digits.startsWith("910")) digits = "91" + digits.slice(3);
+  if (digits.length === 10) digits = "91" + digits;
+  return /^91[6-9]\d{9}$/.test(digits) ? digits : null;
 }
 
 /** 919689900002 -> +91 96899 00002; @handle for X. */
@@ -198,6 +213,10 @@ export default function ComplaintChannelsPage() {
 
   async function handleSave() {
     if (!form) return;
+    if (form.platform === "WHATSAPP" && !whatsAppNumber(form.address)) {
+      toast.error("Couldn't save: the WhatsApp number must be an Indian mobile number");
+      return;
+    }
     setSaving(true);
     try {
       const res = await adminFetch(
@@ -448,6 +467,9 @@ function ChannelFormModal({
 }) {
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm({ ...form, [key]: value });
   const platform = PLATFORMS.find((p) => p.value === form.platform) ?? PLATFORMS[0];
+  // Shown once something is typed; an empty field is left to "required".
+  const numberInvalid =
+    form.platform === "WHATSAPP" && form.address.trim() !== "" && whatsAppNumber(form.address) === null;
 
   function toggleType(id: string) {
     set(
@@ -503,7 +525,14 @@ function ChannelFormModal({
                 placeholder={platform.placeholder} className={inputClass} />
             </div>
           </div>
-          <p className="text-xs text-zinc-500 -mt-1">{platform.hint}</p>
+          {numberInvalid ? (
+            <p className="text-xs text-red-400 -mt-1">
+              Not an Indian mobile number. It needs 10 digits starting with 6, 7, 8 or 9; toll-free
+              1800 numbers and landlines can&rsquo;t be used.
+            </p>
+          ) : (
+            <p className="text-xs text-zinc-500 -mt-1">{platform.hint}</p>
+          )}
 
           <div>
             <label className={labelClass}>Issue types</label>
@@ -535,12 +564,16 @@ function ChannelFormModal({
             <input type="checkbox" checked={form.active} onChange={(e) => set("active", e.target.checked)} />
             Offer it in the app
           </label>
+          <p className="text-xs text-zinc-500 -mt-1">
+            Off: the app stops offering it. If the locality has another active line on the same
+            platform for these issue types, the app offers that one instead.
+          </p>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="ghost" size="sm" onClick={onCancel} className="text-zinc-400">
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={saving} className="bg-emerald-700 hover:bg-emerald-600 text-white">
+            <Button type="submit" size="sm" disabled={saving || numberInvalid} className="bg-emerald-700 hover:bg-emerald-600 text-white">
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               {editing ? "Save" : "Add"}
             </Button>
