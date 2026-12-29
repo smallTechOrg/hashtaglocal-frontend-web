@@ -5,7 +5,7 @@ import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ExternalLink, Loader2, MessageCircle, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, Pencil, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 // ---- Types (snake_case, as the backend sends them) ----
@@ -171,7 +171,6 @@ export default function ComplaintChannelsPage() {
   const [editing, setEditing] = useState<Channel | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [deleting, setDeleting] = useState<Channel | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -263,23 +262,6 @@ export default function ComplaintChannelsPage() {
     }
   }
 
-  async function handleDelete(c: Channel) {
-    setBusyId(c.id);
-    try {
-      const res = await adminFetch(ADMIN_API.complaintChannel(c.id), { method: "DELETE" });
-      if (!res.ok) {
-        toast.error(`Couldn't delete: ${await errorMessage(res)}`);
-        return;
-      }
-      setChannels((list) => list.filter((x) => x.id !== c.id));
-      toast.success("Channel deleted");
-    } catch (err: unknown) {
-      toast.error(`Couldn't delete: ${thrownMessage(err)}`);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   return (
     <div className="p-4 space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -301,7 +283,8 @@ export default function ComplaintChannelsPage() {
         Where each locality takes complaints. On an open issue in that locality, the app shows{" "}
         <span className="text-zinc-300">Escalate on WhatsApp</span>, which opens a chat with this number and
         the report typed in. A channel limited to some issue types is used for those types ahead of the
-        locality&apos;s general one. Turn a channel off to stop the app offering it.
+        locality&apos;s general one. Turn a channel off to stop the app offering it; channels are never
+        deleted, so a switched-off one can be turned back on.
       </p>
 
       {loading ? (
@@ -393,10 +376,6 @@ export default function ComplaintChannelsPage() {
                       <Button size="sm" variant="ghost" onClick={() => openEdit(c)} title="Edit" className={iconBtn}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(c)} title="Delete"
-                        disabled={busyId === c.id} className={`${iconBtn} hover:text-red-400`}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
                     </td>
                   </tr>
                 );
@@ -415,34 +394,6 @@ export default function ComplaintChannelsPage() {
           onCancel={closeForm}
           onSave={handleSave}
         />
-      )}
-
-      {deleting && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl w-full max-w-sm p-6">
-            <h2 className="text-base font-semibold text-zinc-200 mb-2">Delete this channel?</h2>
-            <p className="text-sm text-zinc-400 mb-5">
-              {deleting.locality_name}: {platformLabel(deleting.platform)} {displayAddress(deleting)}. The app stops
-              offering it. To pause it instead, turn it off.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(null)} className="text-zinc-400">
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  handleDelete(deleting);
-                  setDeleting(null);
-                }}
-                className="bg-red-700 hover:bg-red-600 text-white"
-              >
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );
