@@ -182,7 +182,7 @@ export default function NewsPage() {
         />
       )}
 
-      {error ? (
+      {error && !data ? (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
           <p className="text-zinc-300 font-medium">Couldn&apos;t load the stories</p>
           <p className="text-zinc-500 text-sm">{error}</p>
