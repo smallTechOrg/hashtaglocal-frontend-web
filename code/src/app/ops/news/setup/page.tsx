@@ -200,8 +200,12 @@ function LocalitiesSection({
   async function run({ id, hashtag }: NewsLocality) {
     setRunning(id);
     try {
-      await adminJson(ADMIN_API.runNews(id), { method: "POST" });
-      toast.success(`${hashtag} is done. New stories are in Review.`);
+      const after = await adminJson<NewsLocality>(ADMIN_API.runNews(id), { method: "POST" });
+      if (after.last_status === "error") {
+        toast.error(`${hashtag}: ${after.last_note}`);
+      } else {
+        toast.success(`${hashtag} is done: ${after.last_new_count} for review`);
+      }
       await reload();
     } catch (err) {
       toast.error(
