@@ -1,14 +1,13 @@
 // Types for the /admin/issues/import API (Issue Data Importer, tech design Parts 1 and 3).
 
-/** The platforms the importer reads. The values are the backend's IssueImportSource names. */
-export const IMPORT_PLATFORMS: {
+/** A platform the importer reads, from GET /admin/issues/import/platforms. */
+export interface ImportPlatform {
+  /** The backend's IssueImportSource name, e.g. "TYG". */
   value: string;
   label: string;
-  canUpload: boolean;
-}[] = [
-  { value: "TYG", label: "Track Your Garbage", canUpload: true },
-  { value: "BBMP", label: "BBMP Sahaaya", canUpload: false },
-];
+  /** Ops uploads this platform's files here (BBMP comes from the daily scrape instead). */
+  can_upload: boolean;
+}
 
 export type DumpStatus =
   "UPLOADING" | "UPLOADED" | "IMPORT_FAILED" | "IMPORTED";

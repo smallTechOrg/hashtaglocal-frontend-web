@@ -16,8 +16,8 @@ import {
   DataDump,
   DumpStatus,
   DumpUploadUrl,
-  IMPORT_PLATFORMS,
   ImportJob,
+  ImportPlatform,
   ImportStarted,
   JobStatus,
 } from "../lib/issueImporterTypes";
@@ -69,7 +69,8 @@ async function readJson<T>(res: Response): Promise<T> {
 type UploadStep = "link" | "upload" | "done";
 
 export default function IssueImporterPage() {
-  const [platform, setPlatform] = useState(IMPORT_PLATFORMS[0].value);
+  const [platforms, setPlatforms] = useState<ImportPlatform[] | null>(null);
+  const [platform, setPlatform] = useState("");
   const [dumps, setDumps] = useState<DataDump[] | null>(null);
   const [tab, setTab] = useState<"dumps" | "runs">("dumps");
   const [jobs, setJobs] = useState<ImportJob[] | null>(null);
@@ -79,9 +80,25 @@ export default function IssueImporterPage() {
   const [uploadStep, setUploadStep] = useState<UploadStep | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const current = IMPORT_PLATFORMS.find((p) => p.value === platform)!;
+  const current = platforms?.find((p) => p.value === platform);
+
+  useEffect(() => {
+    adminFetch(ADMIN_API.importPlatforms)
+      .then((res) => readJson<ImportPlatform[]>(res))
+      .then((list) => {
+        setPlatforms(list);
+        setPlatform(list[0]?.value ?? "");
+      })
+      .catch((e) => {
+        setPlatforms([]);
+        toast.error(
+          e instanceof Error ? e.message : "Could not load the platforms",
+        );
+      });
+  }, []);
 
   const load = useCallback(async () => {
+    if (!platform) return;
     setDumps(null);
     try {
       setDumps(
@@ -96,6 +113,7 @@ export default function IssueImporterPage() {
   }, [platform]);
 
   const loadJobs = useCallback(async () => {
+    if (!platform) return;
     setJobs(null);
     try {
       setJobs(
@@ -176,13 +194,17 @@ export default function IssueImporterPage() {
     ? steps.findIndex((s) => s.key === uploadStep)
     : -1;
 
+  if (!platforms) return <p className="p-8 text-zinc-500">Loading…</p>;
+  if (!current)
+    return <p className="p-8 text-zinc-400">No platforms to import.</p>;
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 flex gap-10">
       <aside className="w-48 shrink-0">
         <p className="text-xs uppercase tracking-wide text-zinc-500 mb-2 px-3">
           Platforms
         </p>
-        {IMPORT_PLATFORMS.map((p) => (
+        {platforms.map((p) => (
           <button
             key={p.value}
             onClick={() => setPlatform(p.value)}
@@ -216,7 +238,7 @@ export default function IssueImporterPage() {
             ))}
           </div>
           <div className="flex gap-2">
-            {current.canUpload && (
+            {current.can_upload && (
               <>
                 <input
                   ref={fileInput}

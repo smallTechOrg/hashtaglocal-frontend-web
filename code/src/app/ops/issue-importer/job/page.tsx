@@ -11,8 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { adminFetch } from "../../lib/api";
 import { ADMIN_API } from "../../lib/constants";
 import {
-  IMPORT_PLATFORMS,
   ImportJob,
+  ImportPlatform,
   ImportRecordStatus,
   JobStatus,
   RecordResult,
@@ -67,6 +67,14 @@ function JobView() {
   const [records, setRecords] = useState<ImportRecordStatus[] | null>(null);
   const [recordsError, setRecordsError] = useState<string | null>(null);
   const [filter, setFilter] = useState<RecordResult | "ALL">("ALL");
+  const [platforms, setPlatforms] = useState<ImportPlatform[] | null>(null);
+
+  // The platform's name for the heading; the code (e.g. TYG) is shown until it loads.
+  useEffect(() => {
+    getJson<ImportPlatform[]>(ADMIN_API.importPlatforms)
+      .then(setPlatforms)
+      .catch(() => setPlatforms([]));
+  }, []);
   const finished = job !== null && job.status !== "RUNNING";
 
   useEffect(() => {
@@ -116,7 +124,7 @@ function JobView() {
   if (!job) return <p className="p-8 text-zinc-500">Loading…</p>;
 
   const label =
-    IMPORT_PLATFORMS.find((p) => p.value === job.source)?.label ?? job.source;
+    platforms?.find((p) => p.value === job.source)?.label ?? job.source;
   const facts = [
     ["Source", job.source],
     ["Dumps", job.data_dump_ids?.join(", ") ?? "-"],

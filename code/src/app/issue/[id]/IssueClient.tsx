@@ -11,7 +11,7 @@ import { trackIssueView, trackError, trackExternalLink, EventCategory } from "..
 import { useAnalytics } from "../../context/AnalyticsContext";
 import { BASE_URL } from "../../constants/api";
 import { extractIssueId } from "../../../utils/issueSlug";
-import { issueSourceLabel } from "../../../utils/issueSource";
+import { issueSourceCredit } from "../../../utils/issueSource";
 import { getAccessToken } from "../../ops/lib/auth";
 
 interface IssueResponse {
@@ -204,7 +204,7 @@ export default function IssueClient({
   const locationLabel = issue?.location?.colloquial_name || issue?.location?.address || "Unknown location";
   const isResolved = issue?.status === "RESOLVED";
   // Where an imported issue came from (TYG's licence requires this credit).
-  const sourceLabel = issueSourceLabel(issue?.source);
+  const sourceCredit = issueSourceCredit(issue);
   const STATUS_DISPLAY: Record<string, { label: string; className: string }> = {
     OPEN:     { label: "🔴 Open",          className: "story-badge-open" },
     ONHOLD:   { label: "⏳ ONHOLD",        className: "story-badge-onhold" },
@@ -298,7 +298,30 @@ export default function IssueClient({
                 )}
                 <span className="story-meta-item">📅 {formatDate(issue.created_at)}</span>
                 {hydrated && <span className="story-meta-item">⏱️ {formatTimeAgo(issue.created_at)}</span>}
-                {sourceLabel && <span className="story-meta-item">{sourceLabel}</span>}
+                {sourceCredit && (
+                  <span className="story-meta-item">
+                    Source:{" "}
+                    {sourceCredit.url ? (
+                      <a href={sourceCredit.url} target="_blank" rel="noopener noreferrer">
+                        {sourceCredit.name}
+                      </a>
+                    ) : (
+                      sourceCredit.name
+                    )}
+                    {sourceCredit.licence && (
+                      <>
+                        {" · "}
+                        {sourceCredit.licence_url ? (
+                          <a href={sourceCredit.licence_url} target="_blank" rel="noopener noreferrer">
+                            {sourceCredit.licence}
+                          </a>
+                        ) : (
+                          sourceCredit.licence
+                        )}
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
               {hashtags.length > 0 && (
                 <div className="story-tags">
@@ -346,8 +369,12 @@ export default function IssueClient({
                   <div className="story-tl-body">
                     <p className="story-tl-title">Reported</p>
                     <p className="story-tl-date">{formatDate(issue.created_at)}</p>
-                    {issue.user?.username && (
+                    {issue.user?.username ? (
                       <p className="story-tl-detail">Reported by {issue.user.username.split("@")[0]}</p>
+                    ) : (
+                      sourceCredit && (
+                        <p className="story-tl-detail">Reported on {sourceCredit.name}</p>
+                      )
                     )}
                     {issue.description && (
                       <p className="story-tl-quote">&ldquo;{issue.description}&rdquo;</p>

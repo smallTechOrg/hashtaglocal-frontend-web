@@ -267,6 +267,8 @@ export const ADMIN_API = {
 
   // ---- Issue Data Importer ----
 
+  /** The platforms the importer reads, with their names */
+  importPlatforms: `${BASE_URL}/admin/issues/import/platforms`,
   /** Part 1: ask for an upload link for a TYG file */
   importUploadUrl: `${BASE_URL}/admin/issues/import/dumps/upload-url`,
   /** Part 1: mark an uploaded file as done */
