@@ -66,4 +66,16 @@ export interface Issue {
     created_at?: string;
     updated_at?: string;
   }>;
+  /** The platform an imported issue came from (TYG, BBMP); absent for our users' reports. */
+  source?: string | null;
+  /** The credit to show for an imported issue: name, link and licence. */
+  source_attribution?: SourceAttribution | null;
+}
+
+/** The credit for an imported issue, as the backend sends it. */
+export interface SourceAttribution {
+  name: string;
+  url?: string | null;
+  licence?: string | null;
+  licence_url?: string | null;
 }
