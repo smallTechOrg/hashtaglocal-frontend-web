@@ -279,10 +279,10 @@ export default function ComplaintChannelsPage() {
       </div>
 
       <p className="text-sm text-zinc-500 max-w-3xl">
-        Where each city takes complaints. On an open issue in that city, the app shows{" "}
+        Where each locality takes complaints. On an open issue in that locality, the app shows{" "}
         <span className="text-zinc-300">Escalate on WhatsApp</span>, which opens a chat with this number and
         the report typed in. A channel limited to some issue types is used for those types ahead of the
-        city&apos;s general one. Turn a channel off to stop the app offering it.
+        locality&apos;s general one. Turn a channel off to stop the app offering it.
       </p>
 
       {loading ? (
@@ -312,7 +312,7 @@ export default function ComplaintChannelsPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-zinc-900 text-zinc-400 text-xs uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3">City</th>
+                <th className="px-4 py-3">Locality</th>
                 <th className="px-4 py-3">Authority</th>
                 <th className="px-4 py-3">Platform</th>
                 <th className="px-4 py-3">Number / handle</th>
@@ -470,7 +470,7 @@ function ChannelFormModal({
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>City hashtag *</label>
+              <label className={labelClass}>Locality hashtag *</label>
               <Input required maxLength={100} value={form.localityHashtag}
                 onChange={(e) => set("localityHashtag", e.target.value)}
                 placeholder="e.g. #pune" className={inputClass} />
@@ -527,7 +527,7 @@ function ChannelFormModal({
             <p className="text-xs text-zinc-500 mt-1.5">
               {form.issueTypes.length === 0
                 ? "None picked: it takes every issue type."
-                : "Only these types. For them it is used ahead of the city's general channel."}
+                : "Only these types. For them it is used ahead of the locality's general channel."}
             </p>
           </div>
 
