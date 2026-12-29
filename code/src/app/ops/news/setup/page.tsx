@@ -162,6 +162,12 @@ export default function NewsSetupPage() {
 
 function ChannelSection({ channel, send }: { channel: NewsChannel; send: Send }) {
   const [brief, setBrief] = useState(channel.brief);
+  const [loadedBrief, setLoadedBrief] = useState(channel.brief);
+  if (channel.brief !== loadedBrief) {
+    // Someone else changed it. Take it over, unless there are edits here that are not saved yet.
+    if (brief === loadedBrief) setBrief(channel.brief);
+    setLoadedBrief(channel.brief);
+  }
   const [busy, setBusy] = useState(false);
   /** null: closed; "new": add; a search: edit. */
   const [editing, setEditing] = useState<NewsSearch | "new" | null>(null);
