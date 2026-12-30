@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "../lib/api";
 import { ADMIN_API } from "../lib/constants";
+import { readJson, serverTime } from "../lib/issueImporterApi";
 import {
   DataDump,
   DumpStatus,
@@ -32,7 +33,7 @@ const JOB_STYLE: Record<JobStatus, string> = {
 /** Short date and time, e.g. "21 Dec, 02:10", so the runs table stays narrow. */
 function when(iso: string | null) {
   return iso
-    ? new Date(iso).toLocaleString("en-IN", {
+    ? serverTime(iso).toLocaleString("en-IN", {
         day: "numeric",
         month: "short",
         hour: "2-digit",
@@ -51,21 +52,6 @@ const STATUS_STYLE: Record<DumpStatus, string> = {
   INACTIVE: "border-zinc-600 bg-zinc-800 text-zinc-300",
 };
 
-/** The response body, with or without the backend's { data } envelope. */
-async function readJson<T>(res: Response): Promise<T> {
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const msg = body?.message ?? body?.error?.message ?? body?.error;
-    throw new Error(
-      typeof msg === "string" && msg ? msg : `Request failed (${res.status})`,
-    );
-  }
-  return (
-    body && typeof body === "object" && "data" in body ? body.data : body
-  ) as T;
-}
-
 type UploadStep = "link" | "upload" | "done";
 
 export default function IssueImporterPage() {
@@ -75,7 +61,7 @@ export default function IssueImporterPage() {
   const [tab, setTab] = useState<"dumps" | "runs">("dumps");
   const [jobs, setJobs] = useState<ImportJob[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [started, setStarted] = useState<number[] | null>(null);
+  const [finished, setFinished] = useState<ImportStarted | null>(null);
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const [uploadStep, setUploadStep] = useState<UploadStep | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -128,7 +114,7 @@ export default function IssueImporterPage() {
   }, [platform]);
 
   useEffect(() => {
-    setStarted(null);
+    setFinished(null);
     load();
     loadJobs();
   }, [load, loadJobs]);
@@ -139,12 +125,12 @@ export default function IssueImporterPage() {
       const res = await readJson<ImportStarted>(
         await adminFetch(ADMIN_API.importStart(platform), { method: "POST" }),
       );
-      setStarted(res.job_ids);
+      setFinished(res);
       load();
       loadJobs();
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "Could not start the import",
+        e instanceof Error ? e.message : "The import could not run",
       );
     } finally {
       setImporting(false);
@@ -271,10 +257,18 @@ export default function IssueImporterPage() {
           </div>
         </div>
 
-        {started && (
-          <div className="mb-4 rounded-lg border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
-            Import has started.{" "}
-            {started.map((id) => (
+        {finished && (
+          <div
+            className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+              finished.status === "COMPLETED"
+                ? "border-emerald-800 bg-emerald-950/40 text-emerald-200"
+                : "border-red-800 bg-red-950/40 text-red-200"
+            }`}
+          >
+            {finished.status === "COMPLETED"
+              ? "Import finished."
+              : "Import finished, but a job failed."}{" "}
+            {finished.job_ids.map((id) => (
               <Link
                 key={id}
                 href={`/ops/issue-importer/job?id=${id}`}

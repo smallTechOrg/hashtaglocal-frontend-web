@@ -10,6 +10,7 @@ import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { adminFetch } from "../../lib/api";
 import { ADMIN_API } from "../../lib/constants";
+import { readJson, serverTime } from "../../lib/issueImporterApi";
 import {
   ImportJob,
   ImportPlatform,
@@ -41,19 +42,12 @@ const RESULT_FILTERS: (RecordResult | "ALL")[] = [
 ];
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await adminFetch(url);
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
-  if (!res.ok)
-    throw new Error(body?.message ?? `Request failed (${res.status})`);
-  return (
-    body && typeof body === "object" && "data" in body ? body.data : body
-  ) as T;
+  return readJson<T>(await adminFetch(url));
 }
 
 function when(iso: string | null) {
   return iso
-    ? new Date(iso).toLocaleString(undefined, {
+    ? serverTime(iso).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
       })

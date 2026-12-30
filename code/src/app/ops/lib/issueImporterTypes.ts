@@ -31,6 +31,7 @@ export interface DumpUploadUrl {
   gcs_url: string;
 }
 
+/** The import's result: the jobs run (one per new file) and how they ended. */
 export interface ImportStarted {
   job_ids: number[];
   status: JobStatus;
